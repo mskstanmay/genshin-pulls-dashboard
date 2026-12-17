@@ -274,6 +274,18 @@ footer { text-align: center; color: var(--muted); font-size: 13px; padding: 10px
 .income-sum { text-align: center; margin: 12px 0 0; color: var(--muted); }
 .income-sum b { color: var(--gold); font-family: Cinzel, Georgia, serif; font-size: 18px; }
 #plan .cell-sub.late { color: #ff9ecb; }
+.extra-form { margin-top: 8px; }
+.extra-form #extraDay { width: auto; }
+.extra-form #extraNote { flex: 1 1 160px; }
+.extras { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.extras:empty { display: none; }
+.extras li { display: grid; grid-template-columns: 90px 80px 1fr auto; gap: 10px; align-items: center; padding: 6px 8px 6px 14px;
+  border: 1px solid var(--line); border-radius: 10px; background: rgba(10,12,34,.55); font-size: 14px; }
+.extras .when { color: var(--muted); }
+.extras b { color: var(--gold); font-family: Cinzel, Georgia, serif; }
+.extras .note { color: var(--cream); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.extras button { width: 30px; height: 30px; padding: 0; line-height: 1; }
+
 #incomeHint a { color: var(--gold); }
 
 /* phones */

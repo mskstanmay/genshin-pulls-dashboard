@@ -112,6 +112,15 @@
         <span></span>
       </div>
     </div>
+    <h3>Extra primogems on a day</h3>
+    <p class="fine">Event rewards, chests, quests, maintenance gifts. Add what you expect to get that day and the forecasts count it. Remove it once you've added it to your primogem total. Past days clear themselves.</p>
+    <form id="extraForm" class="fiveform extra-form">
+      <label class="field inline">day <input id="extraDay" type="date" required></label>
+      <label class="field inline">primogems <input id="extraAmt" type="number" min="1" step="1" inputmode="numeric" required></label>
+      <input id="extraNote" type="text" maxlength="40" placeholder="what for (optional)" aria-label="What for">
+      <button class="gold">Add</button>
+    </form>
+    <ul class="extras" id="extraList"></ul>
     <p class="income-sum" id="incomeSum"></p>
   </section>
 

@@ -19,7 +19,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 
 /* ---------- saved state ---------- */
 const INCOME = { commissions: 60, welkin: false, abyss: 400, theater: 200, other: 0 };
-const defaults = { manual: [], primogems: 0, fates: 0, resourcesAt: null, target: "", owned: {}, income: INCOME, claimed: {} };
+const defaults = { manual: [], primogems: 0, fates: 0, resourcesAt: null, target: "", owned: {}, income: INCOME, claimed: {}, extras: [] };
 let S = { ...defaults };
 try { S = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { console.warn("Saved data unreadable", e); }
 S.income = { ...INCOME, ...S.income };
@@ -113,8 +113,12 @@ function incomeUntil(to) {
   const days = gameDay(to) - gameDay(now) + (claimed("daily") ? 0 : 1);
   const perDay = inc.commissions + (inc.welkin ? 90 : 0) + inc.other / 30;
   const cycles = (c, amount) => amount * (monthlyResets(CYCLES[c].day, now, to) + (claimed(c) ? 0 : 1));
-  return days * perDay + cycles("abyss", inc.abyss) + cycles("theater", inc.theater);
+  const extras = S.extras.filter(e => e.day >= gameDay(now) && e.day <= gameDay(to)).reduce((a, e) => a + e.amount, 0);
+  return days * perDay + cycles("abyss", inc.abyss) + cycles("theater", inc.theater) + extras;
 }
+/* a yyyy-mm-dd date (server calendar) as a game-day number, and back */
+const dayOf = str => Math.floor(Date.parse(str) / DAY);
+const dayStr = day => new Date(day * DAY).toISOString().slice(0, 10);
 const avgDaily = () => S.income.commissions + (S.income.welkin ? 90 : 0) + (S.income.other + S.income.abyss + S.income.theater) / 30.4;
 const wishesAt = to => S.fates + Math.floor((S.primogems + incomeUntil(to)) / COST);
 /* first daily reset at which the saved total reaches `need` more primogems */
@@ -332,7 +336,14 @@ function renderPlanner({ pity }, curve) {
   }).join("") || `<p class="empty">No upcoming banners listed. Ask Claude to refresh the banner info.</p>`;
 
   const inc = S.income;
-  $("incomeSum").innerHTML = `About <b>${fmt(avgDaily())}</b> primogems a day · <b>${fmt(avgDaily() * 30.4)}</b> a month · <b>${(avgDaily() * 30.4 / COST).toFixed(1)}</b> wishes a month`;
+  const today = gameDay(now);
+  const upcoming = S.extras.filter(e => e.day >= today).sort((a, b) => a.day - b.day);
+  const extraTotal = upcoming.reduce((a, e) => a + e.amount, 0);
+  $("extraList").innerHTML = upcoming.map(e => `<li><span class="when">${e.day === today ? "Today" : e.day === today + 1 ? "Tomorrow" : dateText(Date.parse(dayStr(e.day)))}</span>
+    <b>+${fmt(e.amount)}</b><span class="note">${esc(e.note || "")}</span>
+    <button type="button" class="ghost" data-id="${e.id}" aria-label="Remove ${fmt(e.amount)} on ${dayStr(e.day)}">×</button></li>`).join("");
+  $("incomeSum").innerHTML = `About <b>${fmt(avgDaily())}</b> primogems a day · <b>${fmt(avgDaily() * 30.4)}</b> a month · <b>${(avgDaily() * 30.4 / COST).toFixed(1)}</b> wishes a month` +
+    (extraTotal ? `<br>plus <b>${fmt(extraTotal)}</b> in extras you've added` : "");
   document.querySelectorAll("[data-claim]").forEach(cb => { cb.checked = claimed(cb.dataset.claim); });
   const next = c => resetAt(gameDate(now).getUTCFullYear(), gameDate(now).getUTCMonth() + (gameDate(now).getUTCDate() >= CYCLES[c].day ? 1 : 0), CYCLES[c].day);
   $("abyssNext").textContent = `next reset ${dateText(next("abyss"))}`;
@@ -490,6 +501,23 @@ document.querySelectorAll("[data-claim]").forEach(cb => cb.onchange = () => {
   if (cb.checked) S.claimed[k] = true; else delete S.claimed[k];
   save(); render();
 });
+$("extraDay").value = dayStr(gameDay(Date.now()));
+$("extraDay").min = dayStr(gameDay(Date.now()));
+$("extraForm").onsubmit = e => {
+  e.preventDefault();
+  const day = dayOf($("extraDay").value), amount = Math.floor(+$("extraAmt").value || 0);
+  if (!amount || isNaN(day)) return;
+  if (day < gameDay(Date.now())) return toast("That day has passed. Add it to your primogem total instead.");
+  S.extras.push({ id: Date.now(), day, amount, note: $("extraNote").value.trim() });
+  save(); render(); toast(`+${fmt(amount)} added to your forecast`);
+  $("extraAmt").value = ""; $("extraNote").value = "";
+};
+$("extraList").onclick = e => {
+  const b = e.target.closest("button[data-id]"); if (!b) return;
+  S.extras = S.extras.filter(x => x.id !== +b.dataset.id);
+  save(); render();
+};
+S.extras = S.extras.filter(x => x.day >= gameDay(Date.now()));
 /* forget ticks from past days and cycles */
 S.claimed = Object.fromEntries(Object.keys(CYCLES).map(c => CYCLES[c].key(Date.now())).filter(k => S.claimed[k]).map(k => [k, true]));
 $("targetSel").onchange = e => { S.target = e.target.value; save(); render(); };
