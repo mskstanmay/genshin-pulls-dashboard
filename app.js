@@ -342,13 +342,22 @@ function renderPlanner({ pity }, curve) {
     const live = !b.start || b.start <= now;
     const w = wishesAt(b.end), reach = Math.min(HARD, pity + w);
     const mine = b.five.includes(S.target);
+    const when = t => new Date(t).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+    const before = banners.slice(0, i).filter(x => !x.start || x.start <= now || x.end > now).map(x => x.five.join(" & "));
+    const who = mine ? esc(S.target) : "the one you pull for";
     return `<div class="banner${live ? " live" : ""}${mine ? " mine" : ""}">
       <div class="faces">${b.five.map(n => `<span class="mini" title="${esc(n)}">${face(n)}</span>`).join("")}</div>
-      <div class="b-main"><b>${b.five.map(esc).join(" & ")}</b><small>${esc(b.label)}${mine ? " · your target" : ""}</small></div>
-      <div class="b-time"><span class="cd" data-t="${live ? b.end : b.start}">${countdown(live ? b.end : b.start)}</span>
-        <small>${live ? `left · ends ${dateText(b.end)}` : `until it starts · ${dateText(b.start)}`}</small></div>
-      <div class="b-fc">Save everything until it ends${i && !live ? " (skipping the banners before)" : ""}:
-        <b>${w} wish${w === 1 ? "" : "es"}</b> → pity ${reach}${reach >= HARD ? " (hard pity)" : ""} → <b class="pc">${pct(curve[Math.min(w, curve.length - 1)])}</b> for the character you pick</div>
+      <div class="b-main"><b>${b.five.map(esc).join(" & ")}</b><small>${esc(b.label)}${mine ? ' · <span class="tag">your target</span>' : ""}</small></div>
+      <div class="b-time"><small class="b-lbl">${live ? "Ends in" : "Starts in"}</small><span class="cd" data-t="${live ? b.end : b.start}">${countdown(live ? b.end : b.start)}</span>
+        <small>${when(live ? b.end : b.start)}</small></div>
+      <div class="b-fc">
+        <p class="fc-lead">If you save everything until this banner ends${!live && before.length ? ` (and skip ${esc(before.join(", "))})` : ""}:</p>
+        <div class="fc-stats">
+          <div><b>${w}</b><small>wish${w === 1 ? "" : "es"} by then</small></div>
+          <div><b>${reach}<i>/90</i></b><small>pity you'd reach${reach >= HARD ? " (hard pity)" : ""}</small></div>
+          <div><b class="pc">${pct(curve[Math.min(w, curve.length - 1)])}</b><small>chance of ${who}</small></div>
+        </div>
+      </div>
     </div>`;
   }).join("") || `<p class="empty">No upcoming banners listed. Ask Claude to refresh the banner info.</p>`;
 
