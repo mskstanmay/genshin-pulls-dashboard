@@ -18,11 +18,16 @@ const fmt = n => Math.round(n).toLocaleString("en-US");
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /* ---------- saved state ---------- */
-const INCOME = { commissions: 60, welkin: false, abyss: 400, theater: 200, other: 0 };
-const defaults = { manual: [], primogems: 0, fates: 0, resourcesAt: null, target: "", owned: {}, income: INCOME, claimed: {}, extras: [] };
+const INCOME = { commissions: 60, welkin: false, abyss: { 9: 9, 10: 9, 11: 0, 12: 0 }, theater: { mode: "Easy", acts: 3, arcana: 0 }, shop: 5 };
+const defaults = { manual: [], primogems: 0, fates: 0, resourcesAt: null, target: "", owned: {}, income: INCOME, claimed: {}, plan: {}, extras: [] };
 let S = { ...defaults };
 try { S = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { console.warn("Saved data unreadable", e); }
 S.income = { ...INCOME, ...S.income };
+/* older saves stored Abyss/Theater as plain numbers and ticked cycles in `claimed` */
+if (typeof S.income.abyss !== "object") S.income.abyss = { ...INCOME.abyss };
+if (typeof S.income.theater !== "object") S.income.theater = { ...INCOME.theater };
+delete S.income.other;
+for (const k of Object.keys(S.claimed)) if (/^(abyss|theater):/.test(k)) { S.plan[k] = "done"; delete S.claimed[k]; }
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 /* a newer screenshot balance overrides what was typed earlier */
@@ -90,44 +95,56 @@ const HOUR = 3600e3, DAY = 24 * HOUR, OFFSET = 8 * HOUR, RESET = 4 * HOUR;
 const gameDay = t => Math.floor((t + OFFSET - RESET) / DAY);          /* day number, rolls over at reset */
 const gameDate = t => new Date(t + OFFSET - RESET);                    /* read with getUTC* */
 const resetAt = (y, m, d) => Date.UTC(y, m, d) - OFFSET + RESET;       /* that day's 04:00 server time */
-const CYCLES = {
-  daily: { label: "today", key: t => "daily:" + gameDay(t) },
-  abyss: { label: "this cycle", day: 16, key: t => { const g = gameDate(t), back = g.getUTCDate() < 16; const d = new Date(Date.UTC(g.getUTCFullYear(), g.getUTCMonth() - back, 1)); return "abyss:" + d.toISOString().slice(0, 7); } },
-  theater: { label: "this month", day: 1, key: t => "theater:" + gameDate(t).toISOString().slice(0, 7) }
-};
-const claimed = c => !!S.claimed[CYCLES[c].key(Date.now())];
-/* monthly resets of a given day-of-month falling in (from, to] */
-function monthlyResets(day, from, to) {
-  let n = 0;
-  const g = gameDate(from);
-  for (let i = 0; ; i++) {
-    const t = resetAt(g.getUTCFullYear(), g.getUTCMonth() + i, day);
-    if (t > to) return n;
-    if (t > from) n++;
+/* monthly cycles: Abyss resets on the 16th, Theater and the shop on the 1st */
+const MONTHLY = { abyss: 16, theater: 1, shop: 1 };
+const monthKey = t => new Date(t + OFFSET).toISOString().slice(0, 7);    /* server month a reset falls in */
+/* the cycle running now, then every one that starts by `to` */
+function cycles(kind, to) {
+  const day = MONTHLY[kind], now = Date.now(), g = gameDate(now);
+  const y = g.getUTCFullYear(), m0 = g.getUTCMonth() - (g.getUTCDate() < day ? 1 : 0);
+  const list = [];
+  for (let m = m0; ; m++) {
+    const start = resetAt(y, m, day), end = resetAt(y, m + 1, day);
+    if (list.length && start > to) return list;
+    const key = kind + ":" + monthKey(start);
+    list.push({ kind, key, start, end, current: start <= now, state: S.plan[key] || "will" });
   }
 }
-/* primogems earned from now until time `to`, counting what's still unclaimed this cycle */
+const ABYSS_STEPS = [[3, 50], [6, 50], [9, 100]];                       /* stars on a floor -> primogems */
+const floorValue = stars => ABYSS_STEPS.filter(([n]) => stars >= n).reduce((a, [, p]) => a + p, 0);
+const ACT_PRIMOS = [60, 60, 100, 60, 60, 100, 60, 120, 60, 120];          /* Theater acts 1-10 */
+const THEATER_MODES = { Easy: 3, Normal: 6, Hard: 8, Visionary: 10, Lunar: 10 };
+const abyssValue = () => Object.values(S.income.abyss).reduce((a, st) => a + floorValue(st), 0);
+const theaterValue = () => {
+  const t = S.income.theater, acts = Math.min(t.acts, THEATER_MODES[t.mode]);
+  return ACT_PRIMOS.slice(0, acts).reduce((a, b) => a + b, 0) + (t.mode === "Lunar" ? t.arcana * 100 : 0);
+};
+const cycleValue = kind => kind === "abyss" ? abyssValue() : kind === "theater" ? theaterValue() : S.income.shop;
+/* what one kind adds by `to`: every cycle you still plan to do (not done, not skipped) */
+const fromCycles = (kind, to) => to <= Date.now() ? 0 : cycles(kind, to).filter(c => c.state === "will").length * cycleValue(kind);
+const dailyKey = t => "daily:" + gameDay(t);
+const claimedToday = () => !!S.claimed[dailyKey(Date.now())];
+
+/* primogems earned from now until time `to` */
 function incomeUntil(to) {
   const now = Date.now(), inc = S.income;
   if (to <= now) return 0;
-  const days = gameDay(to) - gameDay(now) + (claimed("daily") ? 0 : 1);
-  const perDay = inc.commissions + (inc.welkin ? 90 : 0) + inc.other / 30;
-  const cycles = (c, amount) => amount * (monthlyResets(CYCLES[c].day, now, to) + (claimed(c) ? 0 : 1));
+  const days = gameDay(to) - gameDay(now) + (claimedToday() ? 0 : 1);
   const extras = S.extras.filter(e => e.day >= gameDay(now) && e.day <= gameDay(to)).reduce((a, e) => a + e.amount, 0);
-  return days * perDay + cycles("abyss", inc.abyss) + cycles("theater", inc.theater) + extras;
+  return days * (inc.commissions + (inc.welkin ? 90 : 0)) + fromCycles("abyss", to) + fromCycles("theater", to) + extras;
 }
 /* a yyyy-mm-dd date (server calendar) as a game-day number, and back */
 const dayOf = str => Math.floor(Date.parse(str) / DAY);
 const dayStr = day => new Date(day * DAY).toISOString().slice(0, 10);
-const avgDaily = () => S.income.commissions + (S.income.welkin ? 90 : 0) + (S.income.other + S.income.abyss + S.income.theater) / 30.4;
-const wishesAt = to => S.fates + Math.floor((S.primogems + incomeUntil(to)) / COST);
-/* first daily reset at which the saved total reaches `need` more primogems */
-function whenSaved(need) {
-  if (need <= 0) return Date.now();
+const avgDaily = () => S.income.commissions + (S.income.welkin ? 90 : 0) + (abyssValue() + theaterValue()) / 30.4;
+const wishesAt = to => S.fates + fromCycles("shop", to) + Math.floor((S.primogems + incomeUntil(to)) / COST);
+/* first daily reset by which you'd have `pulls` wishes */
+function whenSaved(pulls) {
+  if (wishesAt(Date.now()) >= pulls) return Date.now();
   const first = (gameDay(Date.now()) + 1) * DAY - OFFSET + RESET; /* next daily reset */
   for (let i = 0; i < 1500; i++) {
     const t = first + i * DAY;
-    if (incomeUntil(t) >= need) return t;
+    if (wishesAt(t) >= pulls) return t;
   }
   return null;
 }
@@ -272,8 +289,8 @@ function render() {
     row("Pulls left to save", c => c.collect === 0 ? `<b class="ready">✓ Ready</b>` : `<b>${c.collect} pulls</b>`, "key-row") +
     row("Primogems left to save", c => c.primos ? fmt(c.primos) : "–") +
     row("Saved up by", c => {
-      if (!c.primos) return "–";
-      const t = whenSaved(c.primos);
+      if (!c.collect) return "–";
+      const t = whenSaved(c.more);
       if (!t) return "a long way off";
       const late = tb && t > tb.end;
       return `~${dateText(t)}<small class="cell-sub${late ? " late" : ""}">${tb ? (late ? "after the banner ends" : "before the banner ends") : ""}</small>`;
@@ -342,18 +359,39 @@ function renderPlanner({ pity }, curve) {
   $("extraList").innerHTML = upcoming.map(e => `<li><span class="when">${e.day === today ? "Today" : e.day === today + 1 ? "Tomorrow" : dateText(Date.parse(dayStr(e.day)))}</span>
     <b>+${fmt(e.amount)}</b><span class="note">${esc(e.note || "")}</span>
     <button type="button" class="ghost" data-id="${e.id}" aria-label="Remove ${fmt(e.amount)} on ${dayStr(e.day)}">×</button></li>`).join("");
-  $("incomeSum").innerHTML = `About <b>${fmt(avgDaily())}</b> primogems a day · <b>${fmt(avgDaily() * 30.4)}</b> a month · <b>${(avgDaily() * 30.4 / COST).toFixed(1)}</b> wishes a month` +
-    (extraTotal ? `<br>plus <b>${fmt(extraTotal)}</b> in extras you've added` : "");
-  document.querySelectorAll("[data-claim]").forEach(cb => { cb.checked = claimed(cb.dataset.claim); });
-  const next = c => resetAt(gameDate(now).getUTCFullYear(), gameDate(now).getUTCMonth() + (gameDate(now).getUTCDate() >= CYCLES[c].day ? 1 : 0), CYCLES[c].day);
-  $("abyssNext").textContent = `next reset ${dateText(next("abyss"))}`;
-  $("theaterNext").textContent = `next reset ${dateText(next("theater"))}`;
+  const shop = S.income.shop;
+  $("incomeSum").innerHTML = `About <b>${fmt(avgDaily())}</b> primogems a day · <b>${fmt(avgDaily() * 30.4)}</b> a month · <b>${(avgDaily() * 30.4 / COST + shop).toFixed(1)}</b> wishes a month` +
+    (shop ? ` (${shop} of them shop fates)` : "") + (extraTotal ? `<br>plus <b>${fmt(extraTotal)}</b> you've added under Earned by yourself` : "");
+  $("dailyClaim").checked = claimedToday();
+  $("abyssAmt").textContent = `${fmt(abyssValue())} a cycle`;
+  $("theaterAmt").textContent = `${fmt(theaterValue())} a month`;
+  $("shopAmt").textContent = `${shop} fate${shop === 1 ? "" : "s"} a month`;
+  /* list cycles up to the end of the last banner we know about */
+  const horizon = banners.length ? banners[banners.length - 1].end : now + 31 * DAY;
+  for (const kind of Object.keys(MONTHLY)) $(kind + "Cycles").innerHTML = cycles(kind, horizon).map(cycleRow).join("");
   $("welkinNote").textContent = inc.welkin ? "counted in your income" : "not counted. Tick it if you buy it";
 
   const cur = banners.find(b => !b.start || b.start <= now);
   $("bannerChip").innerHTML = cur
     ? `⏳ ${cur.five.map(esc).join(" & ")} · <span data-t="${cur.end}">${countdown(cur.end)}</span> left`
     : "Ask Claude to refresh the banner info";
+}
+const THEATER_SEASONS = { "2026-12": "Pyro, Hydro, Geo" };   /* elements, where known */
+const VERBS = { abyss: ["Will clear", "Cleared"], theater: ["Will clear", "Cleared"], shop: ["Will buy", "Bought"] };
+function cycleName(c) {
+  const mk = monthKey(c.start), [y, m] = mk.split("-").map(Number);
+  const month = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+  if (c.kind === "abyss") return `${dateText(c.start)} – ${dateText(c.end - DAY)}`;
+  if (c.kind === "theater") return `Season ${30 + (y - 2026) * 12 + (m - 12)} · ${month}${THEATER_SEASONS[mk] ? " · " + THEATER_SEASONS[mk] : ""}`;
+  return `${month} stock`;
+}
+function cycleRow(c) {
+  const v = cycleValue(c.kind), gain = c.kind === "shop" ? `+${v} fate${v === 1 ? "" : "s"}` : `+${fmt(v)}`;
+  const opts = [["will", VERBS[c.kind][0]], ...(c.current ? [["done", VERBS[c.kind][1]]] : []), ["skip", "Skip"]];
+  return `<div class="cyc ${c.state}">
+    <div><b>${esc(cycleName(c))}</b><small>${c.current ? `on now · <span data-t="${c.end}">${countdown(c.end)}</span> left` : `starts ${dateText(c.start)}`}${c.state === "will" ? ` · <em>${gain} counted</em>` : c.state === "done" ? " · already in your total" : " · not counted"}</small></div>
+    <div class="seg" role="group" aria-label="${esc(cycleName(c))}">${opts.map(([st, label]) => `<button type="button" data-key="${c.key}" data-state="${st}" aria-pressed="${c.state === st}">${label}</button>`).join("")}</div>
+  </div>`;
 }
 setInterval(() => document.querySelectorAll("[data-t]").forEach(e => { e.textContent = countdown(+e.dataset.t); }), 30e3);
 
@@ -490,17 +528,45 @@ $("undo").onclick = () => {
   S[id === "primos" ? "primogems" : "fates"] = Math.max(0, Math.floor(+e.target.value || 0));
   S.resourcesAt = new Date().toISOString(); save(); render();
 });
-[["incCommissions", "commissions"], ["incAbyss", "abyss"], ["incTheater", "theater"], ["incOther", "other"]].forEach(([id, k]) => {
-  $(id).value = S.income[k];
-  $(id).oninput = e => { S.income[k] = Math.max(0, Math.floor(+e.target.value || 0)); save(); render(); };
+$("incCommissions").value = S.income.commissions;
+$("incCommissions").oninput = e => { S.income.commissions = Math.max(0, Math.floor(+e.target.value || 0)); save(); render(); };
+/* Abyss: stars per floor */
+const selectHtml = (attr, label, options, value) => `<label class="pick">${label}<select ${attr}>${options.map(([v, t]) => `<option value="${v}"${v === value ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
+$("abyssPick").innerHTML = [9, 10, 11, 12].map(f => selectHtml(`data-floor="${f}"`, `Floor ${f}`,
+  [[0, "not doing"], [3, "3★ · 50"], [6, "6★ · 100"], [9, "9★ · 200"]], S.income.abyss[f] || 0)).join("");
+$("abyssPick").onchange = e => { S.income.abyss[e.target.dataset.floor] = +e.target.value; save(); render(); };
+/* Theater: difficulty, how far you get, Lunar's Arcana challenges */
+function theaterPick() {
+  const t = S.income.theater, max = THEATER_MODES[t.mode];
+  let run = 0;
+  $("theaterPick").innerHTML =
+    selectHtml('data-t-field="mode"', "Difficulty", Object.keys(THEATER_MODES).map(m => [m, `${m} · ${THEATER_MODES[m]} acts`]), t.mode) +
+    selectHtml('data-t-field="acts"', "I clear up to", [[0, "not doing"], ...Array.from({ length: max }, (_, i) => [i + 1, `Act ${i + 1} · ${run += ACT_PRIMOS[i]}`])], t.acts) +
+    (t.mode === "Lunar" ? selectHtml('data-t-field="arcana"', "Arcana challenges", [[0, "none"], [1, "1 · 100"], [2, "2 · 200"]], t.arcana) : "");
+}
+$("theaterPick").onchange = e => {
+  const t = S.income.theater, f = e.target.dataset.tField;
+  t[f] = f === "mode" ? e.target.value : +e.target.value;
+  if (f === "mode") t.acts = THEATER_MODES[t.mode];       /* new difficulty: assume a full clear, adjust if not */
+  theaterPick(); save(); render();
+};
+theaterPick();
+/* shop fates */
+$("shopPick").innerHTML = selectHtml("data-shop", "Fates I buy each month", [0, 1, 2, 3, 4, 5].map(n => [n, n ? `${n} · ${n * 75} Stardust` : "none"]), S.income.shop);
+$("shopPick").onchange = e => { S.income.shop = +e.target.value; save(); render(); };
+/* will do / done / skip for each cycle */
+$("planner").addEventListener("click", e => {
+  const b = e.target.closest(".seg button"); if (!b) return;
+  if (b.dataset.state === "will") delete S.plan[b.dataset.key]; else S.plan[b.dataset.key] = b.dataset.state;
+  save(); render();
 });
 $("incWelkin").checked = S.income.welkin;
 $("incWelkin").onchange = e => { S.income.welkin = e.target.checked; save(); render(); };
-document.querySelectorAll("[data-claim]").forEach(cb => cb.onchange = () => {
-  const k = CYCLES[cb.dataset.claim].key(Date.now());
-  if (cb.checked) S.claimed[k] = true; else delete S.claimed[k];
+$("dailyClaim").onchange = e => {
+  const k = dailyKey(Date.now());
+  if (e.target.checked) S.claimed[k] = true; else delete S.claimed[k];
   save(); render();
-});
+};
 $("extraDay").value = dayStr(gameDay(Date.now()));
 $("extraDay").min = dayStr(gameDay(Date.now()));
 $("extraForm").onsubmit = e => {
@@ -518,8 +584,10 @@ $("extraList").onclick = e => {
   save(); render();
 };
 S.extras = S.extras.filter(x => x.day >= gameDay(Date.now()));
-/* forget ticks from past days and cycles */
-S.claimed = Object.fromEntries(Object.keys(CYCLES).map(c => CYCLES[c].key(Date.now())).filter(k => S.claimed[k]).map(k => [k, true]));
+/* forget ticks from past days and plans for cycles that are over */
+S.claimed = S.claimed[dailyKey(Date.now())] ? { [dailyKey(Date.now())]: true } : {};
+const liveKeys = new Set(Object.keys(MONTHLY).flatMap(k => cycles(k, Date.now() + 400 * DAY).map(c => c.key)));
+S.plan = Object.fromEntries(Object.entries(S.plan).filter(([k]) => liveKeys.has(k)));
 $("targetSel").onchange = e => { S.target = e.target.value; save(); render(); };
 $("codex").onclick = e => {
   const b = e.target.closest(".char"); if (!b) return;

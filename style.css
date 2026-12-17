@@ -271,6 +271,27 @@ footer { text-align: center; color: var(--muted); font-size: 13px; padding: 10px
 .src small { color: var(--muted); font-size: 12px; }
 .src .amt { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .src .amt input { width: 84px; }
+.cycle-src { margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: rgba(10,12,34,.55); }
+.cs-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.cs-head b { display: block; font-size: 15px; }
+.cs-head small { color: var(--muted); font-size: 12px; }
+.cs-amt { font: 800 18px Cinzel, Georgia, serif; color: var(--gold); white-space: nowrap; }
+.pickers { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 10px; }
+.pick { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.pick select { min-width: 120px; }
+.cs-note { margin: 8px 0 0; font-size: 12px; }
+.cycles { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.cyc { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(222,196,136,.18); }
+.cyc b { font-size: 14px; display: block; }
+.cyc small { color: var(--muted); font-size: 12px; }
+.cyc em { font-style: normal; color: var(--gold); }
+.cyc.skip { opacity: .6; }
+.cyc.done b::after { content: " ✓"; color: #9be7a6; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; flex: none; }
+.seg button { border: 0; border-radius: 0; background: transparent; color: var(--cream); padding: 6px 12px; font-size: 13px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: linear-gradient(180deg, #fff6dc, #dcc58e); color: #2b2410; }
+.seg button:hover { transform: none; box-shadow: none; }
 .income-sum { text-align: center; margin: 12px 0 0; color: var(--muted); }
 .income-sum b { color: var(--gold); font-family: Cinzel, Georgia, serif; font-size: 18px; }
 #plan .cell-sub.late { color: #ff9ecb; }

@@ -89,31 +89,37 @@
       <div class="src">
         <div><b>Daily commissions</b><small>every day · resets 04:00 server time</small></div>
         <label class="amt"><input id="incCommissions" type="number" min="0" step="10" inputmode="numeric"> a day</label>
-        <label class="check"><input type="checkbox" data-claim="daily"> collected today</label>
+        <label class="check"><input type="checkbox" id="dailyClaim"> collected today</label>
       </div>
       <div class="src">
         <div><b>Blessing of the Welkin Moon</b><small id="welkinNote"></small></div>
         <span class="amt">90 a day</span>
         <label class="check"><input type="checkbox" id="incWelkin"> I have it</label>
       </div>
-      <div class="src">
-        <div><b>Spiral Abyss</b><small>floors 9 &amp; 10 at full stars · <span id="abyssNext"></span></small></div>
-        <label class="amt"><input id="incAbyss" type="number" min="0" step="50" inputmode="numeric"> a cycle</label>
-        <label class="check"><input type="checkbox" data-claim="abyss"> done this cycle</label>
-      </div>
-      <div class="src">
-        <div><b>Imaginarium Theater</b><small><span id="theaterNext"></span></small></div>
-        <label class="amt"><input id="incTheater" type="number" min="0" step="50" inputmode="numeric"> a month</label>
-        <label class="check"><input type="checkbox" data-claim="theater"> done this month</label>
-      </div>
-      <div class="src">
-        <div><b>Events, quests &amp; codes</b><small>a rough guess, spread over the month</small></div>
-        <label class="amt"><input id="incOther" type="number" min="0" step="100" inputmode="numeric"> a month</label>
-        <span></span>
-      </div>
     </div>
-    <h3>Extra primogems on a day</h3>
-    <p class="fine">Event rewards, chests, quests, maintenance gifts. Add what you expect to get that day and the forecasts count it. Remove it once you've added it to your primogem total. Past days clear themselves.</p>
+
+    <div class="cycle-src" id="abyssBox">
+      <div class="cs-head"><div><b>Spiral Abyss</b><small>Abyssal Moon Spire · resets on the 16th, 04:00 server time</small></div><b class="cs-amt" id="abyssAmt"></b></div>
+      <div class="pickers" id="abyssPick"></div>
+      <p class="fine cs-note">Each of floors 9–12 pays 50 primogems at 3★, 50 more at 6★ and 100 more at 9★ (200 a floor). Check this against the in-game reward screen.</p>
+      <div class="cycles" id="abyssCycles"></div>
+    </div>
+
+    <div class="cycle-src" id="theaterBox">
+      <div class="cs-head"><div><b>Imaginarium Theater</b><small>resets on the 1st, 04:00 server time</small></div><b class="cs-amt" id="theaterAmt"></b></div>
+      <div class="pickers" id="theaterPick"></div>
+      <p class="fine cs-note">Primogems per act: 60, except Acts 3 and 6 (100 each) and Acts 8 and 10 (120 each). Lunar's two Arcana Challenges give 100 each. Full clears: Easy 220 · Normal 440 · Hard 620 · Visionary 800 · Lunar 1,000.</p>
+      <div class="cycles" id="theaterCycles"></div>
+    </div>
+
+    <div class="cycle-src" id="shopBox">
+      <div class="cs-head"><div><b>Paimon's Bargains</b><small>Intertwined Fates for Masterless Stardust (75 each, up to 5 a month) · resets on the 1st</small></div><b class="cs-amt" id="shopAmt"></b></div>
+      <div class="pickers" id="shopPick"></div>
+      <div class="cycles" id="shopCycles"></div>
+    </div>
+
+    <h3>Earned by yourself</h3>
+    <p class="fine">Chests, quests, events, codes, maintenance gifts. Add what you'll get and on which day, and the forecasts count it. Remove it once it's in your primogem total. Past days clear themselves.</p>
     <form id="extraForm" class="fiveform extra-form">
       <label class="field inline">day <input id="extraDay" type="date" required></label>
       <label class="field inline">primogems <input id="extraAmt" type="number" min="1" step="1" inputmode="numeric" required></label>
