@@ -18,7 +18,7 @@ const fmt = n => Math.round(n).toLocaleString("en-US");
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /* ---------- saved state ---------- */
-const INCOME = { commissions: 60, welkin: false, abyss: { 9: 9, 10: 9, 11: 0, 12: 0 }, theater: { mode: "Easy", acts: 3, arcana: 0 }, shop: 5 };
+const INCOME = { commissions: 60, self: 0, welkin: false, abyss: { 9: 9, 10: 9, 11: 0, 12: 0 }, theater: { mode: "Easy", acts: 3, arcana: 0 }, shop: 5 };
 const defaults = { manual: [], primogems: 0, fates: 0, resourcesAt: null, target: "", owned: {}, income: INCOME, claimed: {}, plan: {}, extras: [] };
 let S = { ...defaults };
 try { S = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { console.warn("Saved data unreadable", e); }
@@ -131,12 +131,12 @@ function incomeUntil(to) {
   if (to <= now) return 0;
   const days = gameDay(to) - gameDay(now) + (claimedToday() ? 0 : 1);
   const extras = S.extras.filter(e => e.day >= gameDay(now) && e.day <= gameDay(to)).reduce((a, e) => a + e.amount, 0);
-  return days * (inc.commissions + (inc.welkin ? 90 : 0)) + fromCycles("abyss", to) + fromCycles("theater", to) + extras;
+  return days * (inc.commissions + inc.self + (inc.welkin ? 90 : 0)) + fromCycles("abyss", to) + fromCycles("theater", to) + extras;
 }
 /* a yyyy-mm-dd date (server calendar) as a game-day number, and back */
 const dayOf = str => Math.floor(Date.parse(str) / DAY);
 const dayStr = day => new Date(day * DAY).toISOString().slice(0, 10);
-const avgDaily = () => S.income.commissions + (S.income.welkin ? 90 : 0) + (abyssValue() + theaterValue()) / 30.4;
+const avgDaily = () => S.income.commissions + S.income.self + (S.income.welkin ? 90 : 0) + (abyssValue() + theaterValue()) / 30.4;
 const wishesAt = to => S.fates + fromCycles("shop", to) + Math.floor((S.primogems + incomeUntil(to)) / COST);
 /* first daily reset by which you'd have `pulls` wishes */
 function whenSaved(pulls) {
@@ -372,6 +372,17 @@ function renderPlanner({ pity }, curve) {
   $("incomeSum").innerHTML = `About <b>${fmt(avgDaily())}</b> primogems a day · <b>${fmt(avgDaily() * 30.4)}</b> a month · <b>${(avgDaily() * 30.4 / COST + shop).toFixed(1)}</b> wishes a month` +
     (shop ? ` (${shop} of them shop fates)` : "") + (extraTotal ? `<br>plus <b>${fmt(extraTotal)}</b> you've added under Earned by yourself` : "");
   $("dailyClaim").checked = claimedToday();
+  /* what the self-earned daily average adds by the end of each banner */
+  const self = S.income.self;
+  if (self > 0) {
+    S.income.self = 0;
+    const without = banners.map(b => wishesAt(b.end));
+    S.income.self = self;
+    $("selfEffect").innerHTML = banners.map((b, i) => {
+      const w = wishesAt(b.end), gain = w - without[i];
+      return `<div><b>+${gain}</b><small>wish${gain === 1 ? "" : "es"} by ${dateText(b.end)} (${esc(b.five.join(" & "))} ends) → <b>${w}</b> in total, <b class="pc">${pct(curve[Math.min(w, curve.length - 1)])}</b></small></div>`;
+    }).join("") + `<p class="fine">${fmt(self)} a day is about ${fmt(self * 30.4)} a month, or ${(self * 30.4 / COST).toFixed(1)} wishes a month.</p>`;
+  } else $("selfEffect").innerHTML = `<p class="fine">Type an amount to see how many extra wishes it gives you by each banner's end.</p>`;
   $("abyssAmt").textContent = `${fmt(abyssValue())} a cycle`;
   $("theaterAmt").textContent = `${fmt(theaterValue())} a month`;
   $("shopAmt").textContent = `${shop} fate${shop === 1 ? "" : "s"} a month`;
@@ -537,6 +548,8 @@ $("undo").onclick = () => {
   S[id === "primos" ? "primogems" : "fates"] = Math.max(0, Math.floor(+e.target.value || 0));
   S.resourcesAt = new Date().toISOString(); save(); render();
 });
+$("incSelf").value = S.income.self;
+$("incSelf").oninput = e => { S.income.self = Math.max(0, Math.floor(+e.target.value || 0)); save(); render(); };
 $("incCommissions").value = S.income.commissions;
 $("incCommissions").oninput = e => { S.income.commissions = Math.max(0, Math.floor(+e.target.value || 0)); save(); render(); };
 /* Abyss: stars per floor */

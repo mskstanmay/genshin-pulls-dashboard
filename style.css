@@ -302,6 +302,14 @@ footer { text-align: center; color: var(--muted); font-size: 14px; padding: 10px
 .income-sum { text-align: center; margin: 12px 0 0; color: var(--muted); }
 .income-sum b { color: var(--gold); font-family: Cinzel, Georgia, serif; font-size: 18px; }
 #plan .cell-sub.late { color: #ff9ecb; }
+.self-daily { padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: rgba(10,12,34,.55); margin-bottom: 4px; }
+.self-effect { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.self-effect > div { display: flex; align-items: baseline; gap: 10px; }
+.self-effect > div > b { font: 800 22px Cinzel, Georgia, serif; color: var(--gold); min-width: 44px; }
+.self-effect small { font-size: 14px; color: var(--muted); }
+.self-effect small b { color: var(--cream); }
+.self-effect .pc { color: var(--gold) !important; }
+.self-effect .fine { margin: 4px 0 0; }
 .extra-form { margin-top: 8px; }
 .extra-form #extraDay { width: auto; }
 .extra-form #extraNote { flex: 1 1 160px; }

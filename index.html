@@ -119,7 +119,12 @@
     </div>
 
     <h3>Earned by yourself</h3>
-    <p class="fine">Chests, quests, events, codes, maintenance gifts. Add what you'll get and on which day, and the forecasts count it. Remove it once it's in your primogem total. Past days clear themselves.</p>
+    <p class="fine">Chests, quests, events, codes, maintenance gifts. Set a daily average, add one-off amounts on specific days, or both. The forecasts count all of it.</p>
+    <div class="self-daily">
+      <label class="field inline">On average I earn <input id="incSelf" type="number" min="0" step="10" inputmode="numeric"> primogems a day myself</label>
+      <div class="self-effect" id="selfEffect"></div>
+    </div>
+    <p class="fine">One-off amounts: remove each one once it's in your primogem total. Past days clear themselves.</p>
     <form id="extraForm" class="fiveform extra-form">
       <label class="field inline">day <input id="extraDay" type="date" required></label>
       <label class="field inline">primogems <input id="extraAmt" type="number" min="1" step="1" inputmode="numeric" required></label>
