@@ -1,0 +1,563 @@
+(function () {
+"use strict";
+const $ = id => document.getElementById(id);
+const KEY = "wishing-astrolabe-v1";
+const COST = 160, HARD = 90, SOFT = 74, WIN = 0.55;
+const L = window.LEDGER;
+const chars = window.CHARACTERS;
+const byName = Object.fromEntries(chars.map(c => [c.name, c]));
+const ALL_BANNERS = window.BANNERS.map((b, i, all) => ({
+  ...b, end: Date.parse(b.endsAt), start: i ? Date.parse(all[i - 1].endsAt) : null
+}));
+const banners = ALL_BANNERS.filter(b => Date.now() < b.end);
+const targets = new Set(banners.flatMap(b => b.five));
+const art = name => (window.IMAGES || {})[name] || {};
+/* portrait if we have one, otherwise the first letter */
+const face = name => art(name).icon ? `<img src="${art(name).icon}" alt="" loading="lazy">` : esc(String(name)[0]);
+const fmt = n => Math.round(n).toLocaleString("en-US");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* ---------- saved state ---------- */
+const INCOME = { commissions: 60, welkin: false, abyss: 400, theater: 200, other: 0 };
+const defaults = { manual: [], primogems: 0, fates: 0, resourcesAt: null, target: "", owned: {}, income: INCOME, claimed: {} };
+let S = { ...defaults };
+try { S = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { console.warn("Saved data unreadable", e); }
+S.income = { ...INCOME, ...S.income };
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+
+/* a newer screenshot balance overrides what was typed earlier */
+if (L.resources && (!S.resourcesAt || Date.parse(L.resources.at) > Date.parse(S.resourcesAt))) {
+  S.primogems = L.resources.primogems; S.fates = L.resources.fates; S.resourcesAt = L.resources.at; save();
+}
+
+/* ---------- pity maths ---------- */
+const rate = n => n >= HARD ? 1 : n >= SOFT ? Math.min(1, 0.006 + 0.06 * (n - SOFT + 1)) : 0.006;
+
+/* manual entries made after the last screenshot sync still count */
+const liveManual = () => S.manual.filter(e => !L.syncedAt || Date.parse(e.at) > Date.parse(L.syncedAt));
+
+function compute() {
+  let { pity, pity4, guaranteed } = L.baseline;
+  const history = [], fives = [];
+  const pull = (p, source) => {
+    pity++; pity4++;
+    const item = { ...p, source };
+    if (p.rarity === 5) {
+      item.atPity = pity; item.wasGuaranteed = guaranteed;
+      fives.push(item); pity = 0; guaranteed = !p.featured;
+    } else if (p.rarity === 4) pity4 = 0;
+    history.push(item);
+  };
+  L.pulls.forEach(p => pull(p, "screenshot"));
+  liveManual().forEach(e => {
+    if (e.kind === "set") { ({ pity, pity4, guaranteed } = e); return; }
+    if (e.kind === "five") {
+      /* fill the gap so the 5-star lands on the stated pity */
+      for (let i = pity; i < e.pity - 1; i++) pull({ rarity: 3, time: e.at }, "manual");
+      pity = e.pity - 1;
+      pull({ rarity: 5, name: e.name, featured: e.featured, time: e.at }, "manual");
+      return;
+    }
+    for (let i = 0; i < e.count; i++) pull({ rarity: e.rarity, time: e.at }, "manual");
+  });
+  return { pity, pity4, guaranteed, history, fives };
+}
+
+/* cumulative chance of the featured character after k pulls */
+function featuredCurve(pity, guaranteed) {
+  let states = new Map([[`${Math.min(pity, 89)},${guaranteed ? 1 : 0}`, 1]]);
+  let done = 0;
+  const curve = [0];
+  for (let k = 1; k <= 180 && done < 1 - 1e-9; k++) {
+    const next = new Map();
+    const add = (key, v) => next.set(key, (next.get(key) || 0) + v);
+    for (const [key, prob] of states) {
+      const [p, g] = key.split(",").map(Number);
+      const r = rate(p + 1);
+      if (g) done += prob * r;
+      else { done += prob * r * WIN; add("0,1", prob * r * (1 - WIN)); }
+      if (r < 1) add(`${p + 1},${g}`, prob * (1 - r));
+    }
+    states = next;
+    curve.push(Math.min(1, done));
+  }
+  curve[curve.length - 1] = 1;
+  return curve;
+}
+
+/* ---------- income & resets (Asia server: UTC+8, daily reset 04:00 server time) ---------- */
+const HOUR = 3600e3, DAY = 24 * HOUR, OFFSET = 8 * HOUR, RESET = 4 * HOUR;
+const gameDay = t => Math.floor((t + OFFSET - RESET) / DAY);          /* day number, rolls over at reset */
+const gameDate = t => new Date(t + OFFSET - RESET);                    /* read with getUTC* */
+const resetAt = (y, m, d) => Date.UTC(y, m, d) - OFFSET + RESET;       /* that day's 04:00 server time */
+const CYCLES = {
+  daily: { label: "today", key: t => "daily:" + gameDay(t) },
+  abyss: { label: "this cycle", day: 16, key: t => { const g = gameDate(t), back = g.getUTCDate() < 16; const d = new Date(Date.UTC(g.getUTCFullYear(), g.getUTCMonth() - back, 1)); return "abyss:" + d.toISOString().slice(0, 7); } },
+  theater: { label: "this month", day: 1, key: t => "theater:" + gameDate(t).toISOString().slice(0, 7) }
+};
+const claimed = c => !!S.claimed[CYCLES[c].key(Date.now())];
+/* monthly resets of a given day-of-month falling in (from, to] */
+function monthlyResets(day, from, to) {
+  let n = 0;
+  const g = gameDate(from);
+  for (let i = 0; ; i++) {
+    const t = resetAt(g.getUTCFullYear(), g.getUTCMonth() + i, day);
+    if (t > to) return n;
+    if (t > from) n++;
+  }
+}
+/* primogems earned from now until time `to`, counting what's still unclaimed this cycle */
+function incomeUntil(to) {
+  const now = Date.now(), inc = S.income;
+  if (to <= now) return 0;
+  const days = gameDay(to) - gameDay(now) + (claimed("daily") ? 0 : 1);
+  const perDay = inc.commissions + (inc.welkin ? 90 : 0) + inc.other / 30;
+  const cycles = (c, amount) => amount * (monthlyResets(CYCLES[c].day, now, to) + (claimed(c) ? 0 : 1));
+  return days * perDay + cycles("abyss", inc.abyss) + cycles("theater", inc.theater);
+}
+const avgDaily = () => S.income.commissions + (S.income.welkin ? 90 : 0) + (S.income.other + S.income.abyss + S.income.theater) / 30.4;
+const wishesAt = to => S.fates + Math.floor((S.primogems + incomeUntil(to)) / COST);
+/* first daily reset at which the saved total reaches `need` more primogems */
+function whenSaved(need) {
+  if (need <= 0) return Date.now();
+  const first = (gameDay(Date.now()) + 1) * DAY - OFFSET + RESET; /* next daily reset */
+  for (let i = 0; i < 1500; i++) {
+    const t = first + i * DAY;
+    if (incomeUntil(t) >= need) return t;
+  }
+  return null;
+}
+const dateText = t => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: new Date(t).getFullYear() !== new Date().getFullYear() ? "numeric" : undefined });
+function countdown(t) {
+  const ms = t - Date.now();
+  if (ms <= 0) return "now";
+  const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR), m = Math.floor(ms % HOUR / 60e3);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+}
+
+/* ---------- dial ---------- */
+const R = 158, C = 2 * Math.PI * R;
+function buildDial() {
+  let ticks = "";
+  for (let i = 0; i < 90; i++) {
+    const a = i * 4 * Math.PI / 180 - Math.PI / 2, major = i % 10 === 0;
+    const r1 = 176, r2 = major ? 190 : 183;
+    ticks += `<line x1="${200 + r1 * Math.cos(a)}" y1="${200 + r1 * Math.sin(a)}" x2="${200 + r2 * Math.cos(a)}" y2="${200 + r2 * Math.sin(a)}" stroke="${i >= SOFT - 1 ? "#ff9ecb" : "#8d8fc4"}" stroke-width="${major ? 2.5 : 1}"/>`;
+  }
+  const softLen = C * (HARD - SOFT + 1) / HARD;
+  $("dial").innerHTML = `
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset="1" stop-color="#d69b3a"/></linearGradient></defs>
+    <circle cx="200" cy="200" r="${R}" fill="rgba(9,11,32,.6)" stroke="rgba(233,200,119,.18)" stroke-width="18"/>
+    <circle cx="200" cy="200" r="${R}" fill="none" stroke="rgba(255,120,180,.35)" stroke-width="18" stroke-dasharray="${softLen} ${C}" stroke-dashoffset="${-(C - softLen)}" transform="rotate(-90 200 200)"/>
+    <circle class="arc" id="arc" cx="200" cy="200" r="${R}" fill="none" stroke="url(#g)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" transform="rotate(-90 200 200)"/>
+    ${ticks}
+    <g class="spin" fill="none" stroke="rgba(233,200,119,.3)">
+      <circle cx="200" cy="200" r="132" stroke-dasharray="2 8"/>
+      <rect x="112" y="112" width="176" height="176"/>
+      <rect x="112" y="112" width="176" height="176" transform="rotate(45 200 200)"/>
+    </g>
+    <circle cx="200" cy="200" r="110" fill="rgba(11,13,38,.88)" stroke="rgba(233,200,119,.45)"/>`;
+}
+
+/* ---------- charts ---------- */
+const tip = $("tip");
+function lineChart(el, values, { first, label, markers = [], done = 0 }) {
+  /* drawn at the box's real width so labels stay readable on phones */
+  const W = Math.round(Math.min(960, Math.max(300, el.clientWidth || 960))), H = W < 600 ? 220 : 260, m = { l: 46, r: 16, t: 22, b: 32 };
+  const n = values.length, last = first + n - 1;
+  const x = i => m.l + (n === 1 ? 0 : i / (n - 1)) * (W - m.l - m.r);
+  const y = v => m.t + (1 - v) * (H - m.t - m.b);
+  const path = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("");
+  let grid = "";
+  [0, .25, .5, .75, 1].forEach(v => grid += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(170,176,212,.18)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`);
+  const step = (n > 120 ? 30 : n > 50 ? 15 : n > 20 ? 5 : 1) * (W < 600 ? 2 : 1);
+  for (let k = Math.ceil(first / step) * step; k <= last; k += step) grid += `<text x="${x(k - first)}" y="${H - 10}" text-anchor="middle">${k}</text>`;
+  const marks = markers.filter(k => k.at >= first && k.at <= last).map(k => {
+    const i = k.at - first, px = x(i), anchor = px > W * .75 ? "end" : px < W * .2 ? "start" : "middle";
+    return `<line x1="${px}" x2="${px}" y1="${m.t}" y2="${H - m.b}" stroke="#e9c877" stroke-dasharray="4 4"/><circle cx="${px}" cy="${y(values[i])}" r="6" fill="#e9c877" stroke="#171a40" stroke-width="2"/><text class="hl" x="${px}" y="13" text-anchor="${anchor}">${esc(k.text)}</text>`;
+  }).join("");
+  /* shaded block for pulls already made */
+  const past = done ? `<rect x="${m.l}" y="${m.t}" width="${x(done - first) - m.l}" height="${H - m.t - m.b}" fill="rgba(233,200,119,.16)"/><text class="hl" x="${(m.l + x(done - first)) / 2}" y="${m.t + (H - m.t - m.b) / 2}" text-anchor="middle">${done > 20 ? done + " pulls done" : ""}</text>` : "";
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label(last, values[n - 1]))}">${grid}${past}
+    <path d="${path}L${x(n - 1)} ${y(0)}L${x(0)} ${y(0)}Z" fill="rgba(185,156,240,.18)"/>
+    <path d="${path}" fill="none" stroke="#b99cf0" stroke-width="2.5"/>${marks}
+    <line class="cross" y1="${m.t}" y2="${H - m.b}" stroke="#fff" opacity="0"/></svg>`;
+  const svg = el.firstElementChild, cross = svg.querySelector(".cross");
+  svg.onpointerdown = svg.onpointermove = ev => {
+    const box = svg.getBoundingClientRect();
+    const sx = (ev.clientX - box.left) / box.width * W;
+    const i = Math.max(0, Math.min(n - 1, Math.round((sx - m.l) / (W - m.l - m.r) * (n - 1))));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("opacity", ".5");
+    tip.textContent = label(first + i, values[i]); tip.hidden = false;
+    tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = (ev.clientY - 36) + "px";
+  };
+  /* a finger "leaves" as soon as it lifts, so on touch the tip stays until the next tap elsewhere */
+  svg.onpointerleave = ev => { if (ev.pointerType === "mouse") hideTip(); };
+}
+function hideTip() { tip.hidden = true; document.querySelectorAll(".chart .cross").forEach(c => c.setAttribute("opacity", "0")); }
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".chart svg")) hideTip(); });
+const pct = v => v >= .9995 ? "100%" : (v * 100).toFixed(v < .1 ? 1 : 0) + "%";
+
+/* ---------- render ---------- */
+function render() {
+  const st = compute();
+  const { pity, pity4, guaranteed, history, fives } = st;
+
+  $("pityNum").textContent = pity;
+  $("arc").style.strokeDashoffset = C * (1 - Math.min(pity, HARD) / HARD);
+  $("arc").style.opacity = pity ? 1 : 0;
+  $("dial").setAttribute("aria-label", `Pity ${pity} of 90`);
+  $("zone").textContent = pity >= SOFT - 1 ? "🔥 Soft pity: any pull now!" : pity >= 55 ? "Soft pity is near" : "Building up";
+  /* until older history or a manual pity is entered, the count is only a lower bound */
+  const partial = L.baseline.partial && !fives.length && !liveManual().some(e => e.kind === "set");
+  if (partial) $("pityNum").textContent = pity + "+";
+  $("toHard").textContent = HARD - pity;
+  $("toSoft").textContent = pity >= SOFT - 1 ? "Now" : SOFT - pity;
+  $("nextRate").textContent = pct(rate(pity + 1));
+  $("to4").textContent = Math.max(1, 10 - pity4);
+  $("invested").textContent = fmt(pity * COST);
+  $("guarantee").className = "status" + (guaranteed ? " sure" : "");
+  $("guarantee").innerHTML = guaranteed
+    ? "<b>★ Featured character GUARANTEED</b>Your next 5★ will be the banner character."
+    : partial ? "<b>⚠ Older history needed</b>Your pity is at least this high. 50/50 or guaranteed depends on your last 5★, so odds here assume 50/50."
+    : "<b>⚖ You're on the 50/50</b>Your next 5★ is the banner character about 55% of the time. If not, the one after is guaranteed.";
+
+  /* treasury */
+  if (document.activeElement !== $("primos")) $("primos").value = S.primogems;
+  if (document.activeElement !== $("fates")) $("fates").value = S.fates;
+  const wishes = S.fates + Math.floor(S.primogems / COST);
+
+  /* target */
+  const t = targets.has(S.target) ? byName[S.target] : null;
+  const tb = t && banners.find(b => b.five.includes(t.name));
+  $("targetSel").value = t ? t.name : "";
+  const card = $("targetCard");
+  card.style.setProperty("--c", t ? `var(--${t.element})` : "var(--gold)");
+  const portrait = t && art(t.name).card;
+  card.classList.toggle("has-art", !!portrait);
+  card.innerHTML = t
+    ? `${portrait ? `<img class="portrait" src="${portrait}" alt="${esc(t.name)}">` : `<div class="sigil"><i>${face(t.name)}</i></div>`}<div class="stars">★★★★★</div><h4>${esc(t.name)}</h4><div class="meta">${esc(t.element)}${t.weapon !== "?" ? " · " + esc(t.weapon) : ""} · ${esc(t.region)}${t.upcoming ? "<br>Arriving in v7.3" : ""}</div>`
+    : `<div class="sigil"><i>?</i></div><h4>Choose your star</h4><div class="meta">Pick a current or upcoming banner character.</div>`;
+
+  const curve = featuredCurve(pity, guaranteed);
+  const need = q => curve.findIndex(v => v >= q);
+  const worst = (HARD - pity) + (guaranteed ? 0 : HARD);
+  const mine = curve[Math.min(wishes, curve.length - 1)];
+  const who = t ? t.name : "the featured character";
+  $("odds").textContent = pct(mine);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : word.endsWith("sh") ? "es" : "s"}`;
+  const goal = pity + worst; /* total pulls, counting the ones already made */
+  $("oddsText").textContent = `chance of getting ${who} if you use all ${plural(wishes, "wish")} you have. ` +
+    `Each single pull is only ${pct(rate(pity + 1))}, but the chances add up over several pulls.`;
+  /* savings plan: one column per milestone, pulls counted from your current pity */
+  const cols = [
+    { head: "Soft pity", sub: "where 5★ odds start rising fast", more: Math.max(0, SOFT - pity) },
+    { head: "Hard pity", sub: "a 5★ is guaranteed", more: HARD - pity }
+  ].map(c => {
+    const have = Math.min(wishes, c.more);
+    const primos = Math.max(0, (c.more - S.fates) * COST - S.primogems);
+    return { ...c, have, primos, collect: Math.ceil(primos / COST) };
+  });
+  const row = (label, cell, cls = "") => `<tr class="${cls}"><th scope="row">${label}</th>${cols.map(c => `<td>${cell(c)}</td>`).join("")}</tr>`;
+  $("plan").innerHTML =
+    `<thead><tr><td></td>${cols.map(c => `<th scope="col">${c.head}<small>${c.sub}</small></th>`).join("")}</tr></thead><tbody>` +
+    row(`Odds of ${esc(who)} by then`, c => `<b class="big-cell">${pct(curve[c.more])}</b>`) +
+    row("Pulls you'll make", c => c.more === 0 ? "Already there" : `${c.more}<small class="cell-sub">pity counter reaches ${pity + c.more}/90</small>`) +
+    row("Pulls you already have", c => `${c.have}<span class="mini-bar"><i style="width:${c.more ? c.have / c.more * 100 : 100}%"></i></span>`) +
+    row("Pulls left to save", c => c.collect === 0 ? `<b class="ready">✓ Ready</b>` : `<b>${c.collect} pulls</b>`, "key-row") +
+    row("Primogems left to save", c => c.primos ? fmt(c.primos) : "–") +
+    row("Saved up by", c => {
+      if (!c.primos) return "–";
+      const t = whenSaved(c.primos);
+      if (!t) return "a long way off";
+      const late = tb && t > tb.end;
+      return `~${dateText(t)}<small class="cell-sub${late ? " late" : ""}">${tb ? (late ? "after the banner ends" : "before the banner ends") : ""}</small>`;
+    }) +
+    `</tbody>`;
+  $("planNote").textContent = (guaranteed
+    ? `You're guaranteed, so the 5★ at hard pity will be ${who}.`
+    : `Not guaranteed: hard pity gives a 5★, but it's only about 55% to be ${who}. For a sure thing you could need up to ${worst} pulls.`) +
+    (tb ? ` Their banner ends ${dateText(tb.end)}: saving everything until then gets you about ${wishesAt(tb.end)} wishes (${pct(curve[Math.min(wishesAt(tb.end), curve.length - 1)])} chance).` : "");
+  const have = Math.min(wishes, curve.length - 1);
+  lineChart($("oddsChart"), Array(pity).fill(0).concat(curve), {
+    first: 0,
+    done: pity,
+    label: (k, v) => k < pity ? `Pull ${k}: already done` : `Pull ${k} (${k - pity} more, ${fmt((k - pity) * COST)} primogems): ${pct(v)}`,
+    markers: [{ at: pity + have, text: `You: ${pity} pulled + ${wishes} saved → ${pct(mine)}` }]
+  });
+  lineChart($("rateChart"), Array.from({ length: HARD }, (_, i) => rate(i + 1)), {
+    first: 1,
+    label: (k, v) => `Pull ${k}: ${pct(v)} chance of a 5★`,
+    markers: [{ at: pity + 1, text: `Next pull: #${pity + 1}` }]
+  });
+
+  /* history */
+  $("sTotal").textContent = history.length;
+  $("sFives").textContent = fives.length;
+  $("sAvg").textContent = fives.length ? Math.round(fives.reduce((a, f) => a + f.atPity, 0) / fives.length) : "–";
+  const flips = fives.filter(f => !f.wasGuaranteed);
+  $("s5050").textContent = flips.length ? `${flips.filter(f => f.featured).length}/${flips.length}` : "–";
+  $("fiveList").innerHTML = fives.length
+    ? [...fives].reverse().map(f => `<div class="five"><b><span class="mini">${face(f.name)}</span>${esc(f.name)}</b><div class="track"><i style="width:${f.atPity / HARD * 100}%"></i></div><span>pity ${f.atPity} · ${f.wasGuaranteed ? "guaranteed" : f.featured ? "won" : "lost"}</span></div>`).join("")
+    : `<p class="empty">No 5★ recorded yet. Your first golden meteor will appear here.</p>`;
+  $("rows").innerHTML = history.length
+    ? [...history].reverse().map(p => `<tr class="r${p.rarity}"><td>${esc(p.source === "manual" ? new Date(p.time).toLocaleString() : p.time || "")}</td><td>${esc(p.name || (p.rarity === 3 ? "3★ item" : p.rarity + "★"))}</td><td>${"★".repeat(p.rarity)}</td><td>${p.source}</td></tr>`).join("")
+    : `<tr><td colspan="4">Nothing logged yet.</td></tr>`;
+
+  renderPlanner(st, curve);
+  $("incomeHint").innerHTML = `“Saved up by” uses your income of about <b>${fmt(avgDaily())}</b> primogems a day. <a href="#planner">Change it</a>`;
+
+  $("syncChip").textContent = L.syncedAt ? `📸 Last screenshot sync: ${new Date(L.syncedAt).toLocaleDateString()}` : "📸 No screenshots synced yet";
+  $("undo").disabled = !liveManual().length;
+  renderRoster();
+  renderCodex();
+}
+
+/* ---------- banners & savings ---------- */
+function renderPlanner({ pity }, curve) {
+  const now = Date.now();
+  $("bannerList").innerHTML = banners.map((b, i) => {
+    const live = !b.start || b.start <= now;
+    const w = wishesAt(b.end), reach = Math.min(HARD, pity + w);
+    const mine = b.five.includes(S.target);
+    return `<div class="banner${live ? " live" : ""}${mine ? " mine" : ""}">
+      <div class="faces">${b.five.map(n => `<span class="mini" title="${esc(n)}">${face(n)}</span>`).join("")}</div>
+      <div class="b-main"><b>${b.five.map(esc).join(" & ")}</b><small>${esc(b.label)}${mine ? " · your target" : ""}</small></div>
+      <div class="b-time"><span class="cd" data-t="${live ? b.end : b.start}">${countdown(live ? b.end : b.start)}</span>
+        <small>${live ? `left · ends ${dateText(b.end)}` : `until it starts · ${dateText(b.start)}`}</small></div>
+      <div class="b-fc">Save everything until it ends${i && !live ? " (skipping the banners before)" : ""}:
+        <b>${w} wish${w === 1 ? "" : "es"}</b> → pity ${reach}${reach >= HARD ? " (hard pity)" : ""} → <b class="pc">${pct(curve[Math.min(w, curve.length - 1)])}</b> for the character you pick</div>
+    </div>`;
+  }).join("") || `<p class="empty">No upcoming banners listed. Ask Claude to refresh the banner info.</p>`;
+
+  const inc = S.income;
+  $("incomeSum").innerHTML = `About <b>${fmt(avgDaily())}</b> primogems a day · <b>${fmt(avgDaily() * 30.4)}</b> a month · <b>${(avgDaily() * 30.4 / COST).toFixed(1)}</b> wishes a month`;
+  document.querySelectorAll("[data-claim]").forEach(cb => { cb.checked = claimed(cb.dataset.claim); });
+  const next = c => resetAt(gameDate(now).getUTCFullYear(), gameDate(now).getUTCMonth() + (gameDate(now).getUTCDate() >= CYCLES[c].day ? 1 : 0), CYCLES[c].day);
+  $("abyssNext").textContent = `next reset ${dateText(next("abyss"))}`;
+  $("theaterNext").textContent = `next reset ${dateText(next("theater"))}`;
+  $("welkinNote").textContent = inc.welkin ? "counted in your income" : "not counted. Tick it if you buy it";
+
+  const cur = banners.find(b => !b.start || b.start <= now);
+  $("bannerChip").innerHTML = cur
+    ? `⏳ ${cur.five.map(esc).join(" & ")} · <span data-t="${cur.end}">${countdown(cur.end)}</span> left`
+    : "Ask Claude to refresh the banner info";
+}
+setInterval(() => document.querySelectorAll("[data-t]").forEach(e => { e.textContent = countdown(+e.dataset.t); }), 30e3);
+
+/* ---------- my characters ---------- */
+/* screenshot data and edits made here are merged; whichever is newer wins, per character */
+function myRoster() {
+  const all = { ...(L.roster || {}) };
+  for (const [name, mine] of Object.entries(S.owned)) {
+    if (!all[name] || Date.parse(mine.at) > Date.parse(all[name].at)) all[name] = mine;
+  }
+  return Object.fromEntries(Object.entries(all).filter(([name, c]) => byName[name] && !c.removed));
+}
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.floor(+v) || lo));
+function setOwned(name, changes) {
+  const current = myRoster()[name] || { level: 1, cons: 0 };
+  S.owned[name] = { ...current, ...changes, at: new Date().toISOString() };
+  save();
+}
+function renderRoster() {
+  const mine = Object.entries(myRoster()).map(([name, c]) => ({ ...byName[name], ...c }))
+    .sort((a, b) => b.rarity - a.rarity || b.level - a.level || a.name.localeCompare(b.name));
+  $("rOwned").textContent = mine.length;
+  $("rFive").textContent = mine.filter(c => c.rarity === 5).length;
+  $("rMaxed").textContent = mine.filter(c => c.level >= 90).length;
+  $("rC6").textContent = mine.filter(c => c.cons === 6).length;
+  $("roster").innerHTML = mine.map(c => `<div class="own r${c.rarity}" style="--c:var(--${c.element})" data-name="${esc(c.name)}">
+    <button type="button" class="remove" aria-label="Remove ${esc(c.name)}">×</button>
+    <span class="orb">${face(c.name)}</span><b>${esc(c.name)}</b><span class="stars">${"★".repeat(c.rarity)}</span>
+    <label>Lv <input type="number" min="1" max="100" value="${c.level}" aria-label="${esc(c.name)} level"></label>
+    <div class="cons"><span>C${c.cons}</span>${[1, 2, 3, 4, 5, 6].map(i => `<button type="button" data-c="${i}" class="${i <= c.cons ? "on" : ""}" aria-label="${esc(c.name)} constellation ${i}" aria-pressed="${i <= c.cons}"></button>`).join("")}</div>
+  </div>`).join("") || `<p class="empty">No characters added yet. Add them above, or send Claude screenshots of your character screen.</p>`;
+}
+$("ownForm").onsubmit = e => {
+  e.preventDefault();
+  const name = $("ownName").value;
+  setOwned(name, { level: clamp($("ownLevel").value, 1, 100), cons: +$("ownCons").value, removed: false });
+  e.target.reset(); render(); toast(`${name} added`);
+};
+$("fromWishes").onclick = () => {
+  const copies = {};
+  compute().history.forEach(p => { if (byName[p.name]) copies[p.name] = (copies[p.name] || 0) + 1; });
+  const have = myRoster();
+  const fresh = Object.keys(copies).filter(n => !have[n]);
+  fresh.forEach(n => setOwned(n, { level: 1, cons: Math.min(6, copies[n] - 1), removed: false }));
+  render(); toast(fresh.length ? `Added ${fresh.length}. Now set their real levels and constellations.` : "Everyone from your wish history is already here.");
+};
+$("roster").onclick = e => {
+  const card = e.target.closest(".own"), btn = e.target.closest("button");
+  if (!card || !btn) return;
+  const name = card.dataset.name;
+  if (btn.classList.contains("remove")) {
+    if (!confirm(`Remove ${name} from your characters?`)) return;
+    setOwned(name, { removed: true });
+  } else {
+    const n = +btn.dataset.c;
+    setOwned(name, { cons: myRoster()[name].cons === n ? n - 1 : n });
+  }
+  render();
+};
+$("roster").onchange = e => {
+  const card = e.target.closest(".own"); if (!card) return;
+  setOwned(card.dataset.name, { level: clamp(e.target.value, 1, 100) });
+  render();
+};
+
+/* ---------- codex ---------- */
+const filt = { element: "", rarity: "", region: "", q: "" };
+function renderCodex() {
+  const list = chars.filter(c => (!filt.element || c.element === filt.element) && (!filt.rarity || c.rarity === +filt.rarity) &&
+    (!filt.region || c.region === filt.region) && c.name.toLowerCase().includes(filt.q));
+  $("codexCount").textContent = `${list.length} of ${chars.length} characters · tap a current or upcoming banner 5★ to target it`;
+  const have = myRoster();
+  $("codex").innerHTML = list.map(c => `<button class="char r${c.rarity}${S.target === c.name ? " sel" : ""}" style="--c:var(--${c.element})" data-name="${esc(c.name)}">
+    <span class="orb">${face(c.name)}</span><b>${esc(c.name)}</b><span class="stars">${"★".repeat(c.rarity)}</span><small>${c.element}${c.weapon !== "?" ? " · " + c.weapon : ""}</small><small>${c.region}${c.upcoming ? " · soon" : ""}</small>${have[c.name] ? `<small class="badge">Owned · C${have[c.name].cons} · Lv ${have[c.name].level}</small>` : ""}</button>`).join("") || `<p class="empty">No characters match.</p>`;
+}
+function pills(el, key, options) {
+  el.innerHTML = options.map(([v, text, color]) => `<button type="button" data-v="${v}" aria-pressed="${v === ""}" ${color ? `style="--c:${color}"` : ""}>${text}</button>`).join("");
+  el.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    filt[key] = b.dataset.v;
+    el.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    renderCodex();
+  };
+}
+
+/* ---------- actions ---------- */
+let toastTimer;
+function toast(msg) {
+  $("toast").textContent = msg; $("toast").classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 2600);
+}
+/* spend fates first, then primogems; remember what was taken so undo can refund it */
+function spend(n) {
+  const fates = Math.min(S.fates, n);
+  const primogems = Math.min(S.primogems, (n - fates) * COST);
+  S.fates -= fates; S.primogems -= primogems; S.resourcesAt = new Date().toISOString();
+  return { fates, primogems };
+}
+function addEntry(entry, pulls, msg) {
+  S.manual.push({ ...entry, at: new Date().toISOString(), spent: spend(pulls) });
+  save(); render(); toast(msg);
+}
+
+document.querySelectorAll("[data-blank]").forEach(b => b.onclick = () => {
+  const n = +b.dataset.blank;
+  if (compute().pity + n >= HARD) return toast("Pull 90 is always a 5★. Record it in the 5★ form.");
+  addEntry({ kind: "pulls", count: n, rarity: 3 }, n, `Logged ${n} pull${n > 1 ? "s" : ""}`);
+});
+$("got4").onclick = () => {
+  if (compute().pity + 1 >= HARD) return toast("Pull 90 is always a 5★. Record it in the 5★ form.");
+  addEntry({ kind: "pulls", count: 1, rarity: 4 }, 1, "Logged a 4★");
+};
+$("fiveForm").onsubmit = e => {
+  e.preventDefault();
+  const at = +$("fivePity").value, now = compute();
+  if (at <= now.pity) return toast(`You're already at ${now.pity}, so the 5★ must be on ${now.pity + 1} or later.`);
+  const name = $("fiveName").value, featured = now.guaranteed || $("fiveFeatured").checked;
+  addEntry({ kind: "five", pity: at, name, featured }, at - now.pity, `★ ${name} recorded! Pity reset to 0.`);
+  const m = document.createElement("div"); m.className = "meteor"; document.body.append(m); setTimeout(() => m.remove(), 1200);
+  e.target.reset();
+};
+$("fiveName").onchange = e => { $("fiveFeatured").checked = !window.STANDARD_FIVES.includes(e.target.value); };
+$("calForm").onsubmit = e => {
+  e.preventDefault();
+  addEntry({ kind: "set", pity: +$("calPity").value, pity4: +$("calPity4").value, guaranteed: $("calG").checked }, 0, "Pity updated");
+};
+$("undo").onclick = () => {
+  const last = liveManual().pop(); if (!last) return;
+  S.manual.splice(S.manual.lastIndexOf(last), 1);
+  S.fates += last.spent?.fates || 0; S.primogems += last.spent?.primogems || 0;
+  save(); render(); toast("Undone");
+};
+["primos", "fates"].forEach(id => $(id).oninput = e => {
+  S[id === "primos" ? "primogems" : "fates"] = Math.max(0, Math.floor(+e.target.value || 0));
+  S.resourcesAt = new Date().toISOString(); save(); render();
+});
+[["incCommissions", "commissions"], ["incAbyss", "abyss"], ["incTheater", "theater"], ["incOther", "other"]].forEach(([id, k]) => {
+  $(id).value = S.income[k];
+  $(id).oninput = e => { S.income[k] = Math.max(0, Math.floor(+e.target.value || 0)); save(); render(); };
+});
+$("incWelkin").checked = S.income.welkin;
+$("incWelkin").onchange = e => { S.income.welkin = e.target.checked; save(); render(); };
+document.querySelectorAll("[data-claim]").forEach(cb => cb.onchange = () => {
+  const k = CYCLES[cb.dataset.claim].key(Date.now());
+  if (cb.checked) S.claimed[k] = true; else delete S.claimed[k];
+  save(); render();
+});
+/* forget ticks from past days and cycles */
+S.claimed = Object.fromEntries(Object.keys(CYCLES).map(c => CYCLES[c].key(Date.now())).filter(k => S.claimed[k]).map(k => [k, true]));
+$("targetSel").onchange = e => { S.target = e.target.value; save(); render(); };
+$("codex").onclick = e => {
+  const b = e.target.closest(".char"); if (!b) return;
+  const c = byName[b.dataset.name];
+  if (!targets.has(c.name)) return toast(`${c.name} isn't on a current or upcoming banner.`);
+  S.target = c.name; save(); render(); toast(`Now aiming for ${c.name} ✨`);
+  $("targetPanel").scrollIntoView();
+};
+$("search").oninput = e => { filt.q = e.target.value.trim().toLowerCase(); renderCodex(); };
+$("fRegion").onchange = e => { filt.region = e.target.value; renderCodex(); };
+$("export").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: "application/json" }));
+  a.download = "wish-backup.json"; a.click(); URL.revokeObjectURL(a.href);
+};
+$("import").onchange = async e => {
+  try {
+    const d = JSON.parse(await e.target.files[0].text());
+    if (!Array.isArray(d.manual)) throw new Error("not a backup");
+    S = { ...defaults, ...d }; save(); render(); toast("Backup restored");
+  } catch { toast("That file isn't a wish backup."); }
+  e.target.value = "";
+};
+
+/* ---------- setup ---------- */
+const fiveStars = chars.filter(c => c.rarity === 5).sort((a, b) => a.name.localeCompare(b.name));
+const opts = list => list.map(c => `<option value="${esc(c.name)}">${esc(c.name)} (${c.element})</option>`).join("");
+$("targetSel").innerHTML = `<option value="">Choose a banner character…</option>` +
+  banners.map(x => `<optgroup label="${esc(x.label)}">${opts(x.five.map(n => byName[n]))}</optgroup>`).join("");
+$("fiveName").innerHTML = `<option value="">Choose…</option>` + opts(fiveStars.filter(c => !c.upcoming && !["Traveler", "Wonderland Manekin", "Aloy"].includes(c.name)));
+$("ownName").innerHTML = `<option value="">Choose…</option>` + opts(chars.filter(c => !c.upcoming).sort((a, b) => a.name.localeCompare(b.name)));
+$("ownCons").innerHTML = [0, 1, 2, 3, 4, 5, 6].map(i => `<option value="${i}">C${i}</option>`).join("");
+$("fRegion").innerHTML = `<option value="">All regions</option>` + [...new Set(chars.map(c => c.region))].map(r => `<option>${r}</option>`).join("");
+pills($("fElement"), "element", [["", "All"], ...["Pyro", "Hydro", "Anemo", "Electro", "Dendro", "Cryo", "Geo"].map(e => [e, e, `var(--${e})`])]);
+pills($("fRarity"), "rarity", [["", "Any ★"], ["5", "5★"], ["4", "4★"]]);
+
+/* charts are drawn to fit their box, so redraw when the width changes (e.g. phone rotated) */
+let lastWidth = innerWidth, resizeTimer;
+addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (innerWidth !== lastWidth) { lastWidth = innerWidth; render(); } }, 200);
+});
+
+/* starfield */
+const cv = $("sky"), cx = cv.getContext("2d");
+const stars = Array.from({ length: 130 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.6 + .3, p: Math.random() * 6.3 }));
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function sky(t) {
+  if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
+  cx.clearRect(0, 0, cv.width, cv.height);
+  for (const s of stars) {
+    cx.globalAlpha = .35 + .55 * Math.abs(Math.sin(t / 1400 + s.p));
+    cx.fillStyle = "#fff4d6";
+    cx.beginPath(); cx.arc(s.x * cv.width, s.y * cv.height, s.r, 0, 6.3); cx.fill();
+  }
+  if (!still) requestAnimationFrame(sky);
+}
+sky(0);
+
+/* highlight the nav icon of the section in view */
+const navLinks = [...document.querySelectorAll("#sidenav a")];
+const spy = new IntersectionObserver(entries => entries.forEach(en => {
+  if (en.isIntersecting) navLinks.forEach(a => a.classList.toggle("active", a.hash === "#" + en.target.id));
+}), { rootMargin: "-45% 0px -50% 0px" });
+navLinks.forEach(a => { const sec = document.querySelector(a.hash); if (sec) spy.observe(sec); });
+
+buildDial();
+render();
+})();

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#171a40">
+<title>Wishing Astrolabe · Genshin Pity Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<div id="treasury" class="topbar" role="region" aria-label="Your treasury">
+  <label title="Primogems"><img class="icon" src="images/items/primogem.webp" alt=""><input id="primos" type="number" min="0" step="10" inputmode="numeric" aria-label="Primogems"></label>
+  <label title="Intertwined Fates"><img class="icon" src="images/items/fate.webp" alt=""><input id="fates" type="number" min="0" step="1" inputmode="numeric" aria-label="Intertwined Fates"></label>
+</div>
+
+<header>
+  <div class="crest">✦</div>
+  <h1>Wishing Astrolabe</h1>
+  <p>Character Event Wish · your pity carries over between limited banners</p>
+  <div class="chips"><span class="chip" id="syncChip"></span><span class="chip" id="bannerChip"></span></div>
+</header>
+
+<nav id="sidenav" aria-label="Sections">
+  <a href="#pity" title="Pity"><span>✦</span><b>Pity</b></a>
+  <a href="#targetPanel" title="Dream Pull"><span>★</span><b>Dream Pull</b></a>
+  <a href="#planner" title="Banners &amp; Savings"><span>⏳</span><b>Banners &amp; Savings</b></a>
+  <a href="#log" title="Log a Wish"><span>✚</span><b>Log a Wish</b></a>
+  <a href="#history" title="Hall of Stars"><span>✧</span><b>Hall of Stars</b></a>
+  <a href="#mine" title="My Characters"><span>♛</span><b>My Characters</b></a>
+  <a href="#guide" title="How Pity Works"><span>?</span><b>How Pity Works</b></a>
+  <a href="#codexPanel" title="Codex"><span>❖</span><b>Codex</b></a>
+</nav>
+<main>
+  <!-- PITY HERO -->
+  <section class="panel hero" id="pity">
+    <div class="dial-wrap">
+      <svg id="dial" viewBox="0 0 400 400" role="img"></svg>
+      <div class="dial-center">
+        <div class="eyebrow">current pity</div>
+        <div class="big" id="pityNum">0</div>
+        <div class="of">of 90</div>
+        <div class="zone" id="zone"></div>
+      </div>
+    </div>
+    <div class="hero-side">
+      <div class="status" id="guarantee"></div>
+      <div class="tiles">
+        <div class="tile"><b id="toHard">90</b><span>pulls to guaranteed 5★</span></div>
+        <div class="tile"><b id="toSoft">73</b><span>pulls to soft pity</span></div>
+        <div class="tile"><b id="nextRate">0.6%</b><span>5★ chance on next pull</span></div>
+        <div class="tile"><b id="to4">10</b><span>pulls to guaranteed 4★+</span></div>
+      </div>
+      <p class="fine">You have <b id="invested">0</b> primogems' worth of pulls banked toward your next 5★. They stay when the banner changes.</p>
+    </div>
+  </section>
+
+
+  <!-- TARGET -->
+  <section class="panel" id="targetPanel">
+    <h2>Your Dream Pull</h2>
+    <div class="target">
+      <div class="card" id="targetCard"></div>
+      <div class="target-info">
+        <label class="field">I'm aiming for
+          <select id="targetSel"></select></label>
+        <div class="odds"><span class="odds-label">Your current chances</span><b id="odds">0%</b><span id="oddsText"></span></div>
+        <p class="fine" id="incomeHint"></p>
+        <div class="plan"><table id="plan"></table></div>
+        <p class="fine" id="planNote"></p>
+      </div>
+    </div>
+    <h3>Total chance of getting your character by each pull</h3>
+    <p class="fine">Each pull from 1 to 73 has a 0.6% chance on its own, so the line creeps up slowly as those small chances add up. From pull 74 (soft pity), each pull's chance jumps by about 6 points, so the line shoots up, reaching 100% at pull 90. Hover over it or tap it to see the chance at any pull.</p>
+    <div class="chart" id="oddsChart"></div>
+    <p class="fine">Estimate. Uses the published 0.6% base rate and 90 hard pity, the community-measured soft pity from pull 74, and about 55% to win the 50/50 (Capturing Radiance). Assumes the character is the one featured on the banner you pull.</p>
+  </section>
+
+  <!-- BANNERS & SAVINGS -->
+  <section class="panel" id="planner">
+    <h2>Banners &amp; Savings</h2>
+    <div class="banners" id="bannerList"></div>
+    <p class="fine">Times are for the Asia server (UTC+8). Each forecast counts the primogems and fates you have now plus the income below, and assumes you don't pull until then.</p>
+
+    <h3>My primogem income</h3>
+    <div class="income">
+      <div class="src">
+        <div><b>Daily commissions</b><small>every day · resets 04:00 server time</small></div>
+        <label class="amt"><input id="incCommissions" type="number" min="0" step="10" inputmode="numeric"> a day</label>
+        <label class="check"><input type="checkbox" data-claim="daily"> collected today</label>
+      </div>
+      <div class="src">
+        <div><b>Blessing of the Welkin Moon</b><small id="welkinNote"></small></div>
+        <span class="amt">90 a day</span>
+        <label class="check"><input type="checkbox" id="incWelkin"> I have it</label>
+      </div>
+      <div class="src">
+        <div><b>Spiral Abyss</b><small>floors 9 &amp; 10 at full stars · <span id="abyssNext"></span></small></div>
+        <label class="amt"><input id="incAbyss" type="number" min="0" step="50" inputmode="numeric"> a cycle</label>
+        <label class="check"><input type="checkbox" data-claim="abyss"> done this cycle</label>
+      </div>
+      <div class="src">
+        <div><b>Imaginarium Theater</b><small><span id="theaterNext"></span></small></div>
+        <label class="amt"><input id="incTheater" type="number" min="0" step="50" inputmode="numeric"> a month</label>
+        <label class="check"><input type="checkbox" data-claim="theater"> done this month</label>
+      </div>
+      <div class="src">
+        <div><b>Events, quests &amp; codes</b><small>a rough guess, spread over the month</small></div>
+        <label class="amt"><input id="incOther" type="number" min="0" step="100" inputmode="numeric"> a month</label>
+        <span></span>
+      </div>
+    </div>
+    <p class="income-sum" id="incomeSum"></p>
+  </section>
+
+  <!-- LOG -->
+  <section class="panel" id="log">
+    <h2>Log a Wish</h2>
+    <p class="fine">Send Claude a screenshot of your Wish History for the accurate version, or tap these for a quick update.</p>
+    <div class="logrow">
+      <button data-blank="1">+1 pull <small>no 5★</small></button>
+      <button data-blank="10">+10 pulls <small>no 5★</small></button>
+      <button id="got4">+1 pull <small>it was a 4★</small></button>
+      <button id="undo" class="ghost">↶ Undo last</button>
+    </div>
+    <form id="fiveForm" class="fiveform">
+      <strong>I got a 5★!</strong>
+      <label class="field inline">on pity <input id="fivePity" type="number" min="1" max="90" required></label>
+      <label class="field inline">who <select id="fiveName" required></select></label>
+      <label class="check"><input type="checkbox" id="fiveFeatured" checked> it was the featured character</label>
+      <button class="gold">Record 5★</button>
+    </form>
+    <details>
+      <summary>Set my pity manually (match what the game shows)</summary>
+      <form id="calForm" class="fiveform">
+        <label class="field inline">5★ pity <input id="calPity" type="number" min="0" max="89" required></label>
+        <label class="field inline">4★ pity <input id="calPity4" type="number" min="0" max="9" value="0"></label>
+        <label class="check"><input type="checkbox" id="calG"> next 5★ is guaranteed (I lost my last 50/50)</label>
+        <button class="gold">Save</button>
+      </form>
+    </details>
+  </section>
+
+  <!-- HISTORY -->
+  <section class="panel" id="history">
+    <h2>Hall of Stars</h2>
+    <div class="tiles four">
+      <div class="tile"><b id="sTotal">0</b><span>pulls tracked</span></div>
+      <div class="tile"><b id="sFives">0</b><span>5★ characters</span></div>
+      <div class="tile"><b id="sAvg">–</b><span>average pity per 5★</span></div>
+      <div class="tile"><b id="s5050">–</b><span>50/50s won</span></div>
+    </div>
+    <div id="fiveList"></div>
+    <details>
+      <summary>Wish history table</summary>
+      <div class="tablewrap"><table><thead><tr><th>When</th><th>Item</th><th>Rarity</th><th>Source</th></tr></thead><tbody id="rows"></tbody></table></div>
+    </details>
+  </section>
+
+  <!-- MY CHARACTERS -->
+  <section class="panel" id="mine">
+    <h2>My Characters</h2>
+    <div class="tiles four">
+      <div class="tile"><b id="rOwned">0</b><span>characters owned</span></div>
+      <div class="tile"><b id="rFive">0</b><span>5★ owned</span></div>
+      <div class="tile"><b id="rMaxed">0</b><span>at level 90 or higher</span></div>
+      <div class="tile"><b id="rC6">0</b><span>at C6</span></div>
+    </div>
+    <form id="ownForm" class="fiveform">
+      <strong>Add a character</strong>
+      <select id="ownName" required aria-label="Character"></select>
+      <label class="field inline">level <input id="ownLevel" type="number" min="1" max="100" value="1" required></label>
+      <label class="field inline">constellation <select id="ownCons"></select></label>
+      <button class="gold">Add</button>
+      <button type="button" id="fromWishes" class="ghost">Add from my wish history</button>
+    </form>
+    <div class="roster" id="roster"></div>
+  </section>
+
+  <!-- PITY GUIDE -->
+  <section class="panel" id="guide">
+    <h2>How Pity Works</h2>
+    <h3>5★ chance on each pull · the gold marker is your next pull</h3>
+    <div class="chart" id="rateChart"></div>
+    <div class="rules">
+      <div><b>Pulls 1–73</b><p>Flat 0.6% chance. A 5★ can drop on any pull, even your first.</p></div>
+      <div><b>Pulls 74–89 · soft pity</b><p>The chance climbs by about 6 points per pull. Most 5★s land around here.</p></div>
+      <div><b>Pull 90 · hard pity</b><p>A 5★ is guaranteed. Any 5★ resets the count to 0.</p></div>
+      <div><b>The 50/50</b><p>Your 5★ may be the featured character or a standard one. Lose, and the next 5★ is guaranteed featured.</p></div>
+      <div><b>Capturing Radiance</b><p>Since v5.0, some would-be losses flip to wins, so the real win rate is about 55%.</p></div>
+      <div><b>Carry-over</b><p>Pity and your guarantee move between Character Event banners. Weapon and Standard banners count separately.</p></div>
+    </div>
+  </section>
+
+  <!-- CODEX -->
+  <section class="panel" id="codexPanel">
+    <h2>Character Codex</h2>
+    <div class="filters">
+      <input id="search" type="search" placeholder="Search name…" aria-label="Search characters">
+      <select id="fRegion" aria-label="Region"></select>
+      <div class="pills" id="fElement"></div>
+      <div class="pills" id="fRarity"></div>
+    </div>
+    <p class="fine" id="codexCount"></p>
+    <div class="codex" id="codex"></div>
+  </section>
+
+  <footer>
+    <button id="export" class="ghost">Download backup</button>
+    <label class="ghost btn">Restore backup<input id="import" type="file" accept=".json" hidden></label>
+    <p>Fan-made tracker. Not affiliated with HoYoverse. Roster as of v7.2, with announced v7.3 characters.</p>
+  </footer>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<div id="toast" role="status"></div>
+
+<script src="characters.js"></script>
+<script src="images.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
