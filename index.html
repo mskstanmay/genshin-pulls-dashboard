@@ -216,9 +216,16 @@
 <div id="tip" role="tooltip" hidden></div>
 <div id="toast" role="status"></div>
 
-<script src="characters.js"></script>
-<script src="images.js"></script>
-<script src="data.js"></script>
-<script src="app.js"></script>
+<script>
+/* load the scripts fresh every visit (GitHub Pages lets browsers cache them for 10 minutes,
+   which hid new syncs); images still come from the cache */
+(function load(files) {
+  if (!files.length) return;
+  const s = document.createElement("script");
+  s.src = files[0] + "?t=" + Date.now();
+  s.onload = () => load(files.slice(1));
+  document.body.append(s);
+})(["characters.js", "images.js", "data.js", "app.js"]);
+</script>
 </body>
 </html>
