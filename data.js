@@ -9,7 +9,7 @@
  *            5-stars also need  featured: true (won) or false (lost the 50/50).
  */
 window.LEDGER = {
-  syncedAt: "2026-12-17T20:37:15Z",
+  syncedAt: "2026-12-17T21:01:33Z",
   /* partial: history before 2026-02-02 not seen yet, so pity is a minimum and the guarantee is unknown */
   baseline: { pity: 0, pity4: 0, guaranteed: false, partial: true },
   resources: null,
@@ -182,6 +182,7 @@ window.LEDGER = {
     {"time": "2026-12-17 22:24:04", "name": "Magic Guide", "rarity": 3},
     {"time": "2026-12-17 22:24:17", "name": "Raven Bow", "rarity": 3},
     {"time": "2026-12-18 03:37:00", "name": "Slingshot", "rarity": 3, "approx": true},
-    {"time": "2026-12-18 04:37:00", "name": "Emerald Orb", "rarity": 3, "approx": true}
+    {"time": "2026-12-18 04:37:00", "name": "Emerald Orb", "rarity": 3, "approx": true},
+    {"time": "2026-12-18 05:01:00", "name": "Cool Steel", "rarity": 3, "approx": true}
   ]
 };
