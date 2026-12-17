@@ -18,4 +18,4 @@ Add or update the character in `roster` in `data.js`: `"Name": { level, cons, at
 New characters go in `characters.js` (portraits are mapped by name in `images.js`, files in `images/`). Banner line-ups and exact end times are `BANNERS` in `characters.js`; the target list, countdowns, forecasts and header chip all come from it. The user plays on the Asia server (UTC+8), so wish timestamps are server time.
 
 ## Publishing
-The site is hosted on GitHub Pages from the `main` branch. After any change (screenshot syncs included), commit and push so the live site updates.
+The site is hosted on GitHub Pages from the `main` branch. After any change (screenshot syncs included), commit and push so the live site updates. When `style.css` changes, bump the `?v=` number on its link in `index.html` so browsers don't keep the old stylesheet (scripts are fetched fresh automatically).

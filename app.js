@@ -378,10 +378,12 @@ function renderPlanner({ pity }, curve) {
     S.income.self = 0;
     const without = banners.map(b => wishesAt(b.end));
     S.income.self = self;
-    $("selfEffect").innerHTML = banners.map((b, i) => {
-      const w = wishesAt(b.end), gain = w - without[i];
-      return `<div><b>+${gain}</b><small>wish${gain === 1 ? "" : "es"} by ${dateText(b.end)} (${esc(b.five.join(" & "))} ends) → <b>${w}</b> in total, <b class="pc">${pct(curve[Math.min(w, curve.length - 1)])}</b></small></div>`;
-    }).join("") + `<p class="fine">${fmt(self)} a day is about ${fmt(self * 30.4)} a month, or ${(self * 30.4 / COST).toFixed(1)} wishes a month.</p>`;
+    $("selfEffect").innerHTML = `<p class="se-lead">Earning <b>${fmt(self)}</b> a day yourself (about ${fmt(self * 30.4)} a month, or ${(self * 30.4 / COST).toFixed(1)} wishes) on top of your other income would give you:</p>
+      <div class="tablewrap"><table class="se-table"><thead><tr><th>Banner ends</th><th>Extra wishes from this</th><th>Wishes in total</th><th>Chance</th></tr></thead><tbody>` +
+      banners.map((b, i) => {
+        const w = wishesAt(b.end);
+        return `<tr><td><b>${esc(b.five.join(" & "))}</b><small>${dateText(b.end)}</small></td><td class="gain">+${w - without[i]}</td><td>${w}</td><td class="pc">${pct(curve[Math.min(w, curve.length - 1)])}</td></tr>`;
+      }).join("") + `</tbody></table></div>`;
   } else $("selfEffect").innerHTML = `<p class="fine">Type an amount to see how many extra wishes it gives you by each banner's end.</p>`;
   $("abyssAmt").textContent = `${fmt(abyssValue())} a cycle`;
   $("theaterAmt").textContent = `${fmt(theaterValue())} a month`;
