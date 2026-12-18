@@ -181,15 +181,16 @@ window.LEDGER = {
     {"time": "2026-12-17 22:23:51", "name": "Eye of Perception", "rarity": 4},
     {"time": "2026-12-17 22:24:04", "name": "Magic Guide", "rarity": 3},
     {"time": "2026-12-17 22:24:17", "name": "Raven Bow", "rarity": 3},
-    {"time": "2026-12-18 03:37:00", "name": "Slingshot", "rarity": 3, "approx": true},
+    {"time": "2026-12-18 03:37:00", "name": "Slingshot", "rarity": 3},
     {"time": "2026-12-18 04:36:49", "name": "Emerald Orb", "rarity": 3},
     {"time": "2026-12-18 05:01:15", "name": "Cool Steel", "rarity": 3},
     {"time": "2026-12-18 05:33:55", "name": "Cool Steel", "rarity": 3},
     {"time": "2026-12-18 16:22:50", "name": "Slingshot", "rarity": 3},
     {"time": "2026-12-18 18:39:36", "name": "Ferrous Shadow", "rarity": 3},
-    {"time": "2026-12-18 23:24:00", "name": "Sucrose", "rarity": 4, "approx": true},
-    {"time": "2026-12-18 23:24:00", "name": "Raven Bow", "rarity": 3, "approx": true},
-    {"time": "2026-12-19 00:04:00", "name": "Thrilling Tales of Dragon Slayers", "rarity": 3, "approx": true},
-    {"time": "2026-12-19 00:09:00", "name": "Cool Steel", "rarity": 3, "approx": true}
+    {"time": "2026-12-18 23:24:00", "name": "Sucrose", "rarity": 4},
+    {"time": "2026-12-18 23:24:00", "name": "Raven Bow", "rarity": 3},
+    {"time": "2026-12-19 00:04:00", "name": "Thrilling Tales of Dragon Slayers", "rarity": 3},
+    {"time": "2026-12-19 00:09:00", "name": "Cool Steel", "rarity": 3},
+    {"time": "2026-12-19 01:25:08", "name": "Thrilling Tales of Dragon Slayers", "rarity": 3}
   ]
 };
