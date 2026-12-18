@@ -189,6 +189,7 @@ window.LEDGER = {
     {"time": "2026-12-18 18:39:36", "name": "Ferrous Shadow", "rarity": 3},
     {"time": "2026-12-18 23:24:00", "name": "Sucrose", "rarity": 4, "approx": true},
     {"time": "2026-12-18 23:24:00", "name": "Raven Bow", "rarity": 3, "approx": true},
-    {"time": "2026-12-19 00:04:00", "name": "Thrilling Tales of Dragon Slayers", "rarity": 3, "approx": true}
+    {"time": "2026-12-19 00:04:00", "name": "Thrilling Tales of Dragon Slayers", "rarity": 3, "approx": true},
+    {"time": "2026-12-19 00:09:00", "name": "Cool Steel", "rarity": 3, "approx": true}
   ]
 };
