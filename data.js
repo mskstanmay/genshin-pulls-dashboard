@@ -203,6 +203,7 @@ window.LEDGER = {
     {"time": "2026-12-20 06:36:55", "name": "Bloodtainted Greatsword", "rarity": 3},
     {"time": "2026-12-20 06:36:55", "name": "Raven Bow", "rarity": 3},
     {"time": "2026-12-20 06:55:31", "name": "Bloodtainted Greatsword", "rarity": 3},
-    {"time": "2026-12-20 06:55:40", "name": "Bloodtainted Greatsword", "rarity": 3}
+    {"time": "2026-12-20 06:55:40", "name": "Bloodtainted Greatsword", "rarity": 3},
+    {"time": "2026-12-20 07:23:53", "name": "Cool Steel", "rarity": 3}
   ]
 };
