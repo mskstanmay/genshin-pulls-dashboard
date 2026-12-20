@@ -9,7 +9,7 @@
  *            5-stars also need  featured: true (won) or false (lost the 50/50).
  */
 window.LEDGER = {
-  syncedAt: "2026-12-20T07:02:19Z",
+  syncedAt: "2026-12-20T12:19:24Z",
   /* partial: history before 2026-02-02 not seen yet, so pity is a minimum and the guarantee is unknown */
   baseline: { pity: 0, pity4: 0, guaranteed: false, partial: true },
   resources: null,
@@ -204,8 +204,9 @@ window.LEDGER = {
     {"time": "2026-12-20 06:36:55", "name": "Raven Bow", "rarity": 3},
     {"time": "2026-12-20 06:55:31", "name": "Bloodtainted Greatsword", "rarity": 3},
     {"time": "2026-12-20 06:55:40", "name": "Bloodtainted Greatsword", "rarity": 3},
-    {"time": "2026-12-20 07:23:53", "name": "Cool Steel", "rarity": 3},
-    {"time": "2026-12-20 08:21:50", "name": "The Flute", "rarity": 4},
-    {"time": "2026-12-20 10:23:23", "name": "Debate Club", "rarity": 3}
+    {"time": "2026-12-20 15:23:38", "name": "Cool Steel", "rarity": 3},
+    {"time": "2026-12-20 16:21:30", "name": "The Flute", "rarity": 4},
+    {"time": "2026-12-20 17:03:44", "name": "Layla", "rarity": 4},
+    {"time": "2026-12-20 18:23:05", "name": "Debate Club", "rarity": 3}
   ]
 };
