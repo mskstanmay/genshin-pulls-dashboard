@@ -213,6 +213,7 @@ window.LEDGER = {
     {"time": "2026-12-20 20:49:25", "name": "Ferrous Shadow", "rarity": 3},
     {"time": "2026-12-20 21:32:56", "name": "Skyrider Sword", "rarity": 3},
     {"time": "2026-12-20 21:32:56", "name": "Skyrider Sword", "rarity": 3},
-    {"time": "2026-12-20 21:32:56", "name": "Emerald Orb", "rarity": 3}
+    {"time": "2026-12-20 21:32:56", "name": "Emerald Orb", "rarity": 3},
+    {"time": "2026-12-20 21:47:51", "name": "Thrilling Tales of Dragon Slayers", "rarity": 3}
   ]
 };
