@@ -208,6 +208,7 @@ window.LEDGER = {
     {"time": "2026-12-20 16:21:30", "name": "The Flute", "rarity": 4},
     {"time": "2026-12-20 17:03:44", "name": "Layla", "rarity": 4},
     {"time": "2026-12-20 18:23:05", "name": "Debate Club", "rarity": 3},
-    {"time": "2026-12-20 20:20:30", "name": "Emerald Orb", "rarity": 3}
+    {"time": "2026-12-20 20:20:30", "name": "Emerald Orb", "rarity": 3},
+    {"time": "2026-12-20 20:20:47", "name": "Emerald Orb", "rarity": 3}
   ]
 };
