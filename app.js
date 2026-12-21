@@ -440,28 +440,65 @@ function setOwned(name, changes) {
   S.owned[name] = { ...current, ...changes, at: new Date().toISOString() };
   save();
 }
-function renderRoster() {
-  const mine = Object.entries(myRoster()).map(([name, c]) => ({ ...byName[name], ...c }))
-    .sort((a, b) => b.rarity - a.rarity || b.level - a.level || a.name.localeCompare(b.name));
-  rosterOrder = mine.filter(c => hoyo[c.name]).map(c => c.name);
-  $("rOwned").textContent = mine.length;
-  $("rFive").textContent = mine.filter(c => c.rarity === 5).length;
-  $("rMaxed").textContent = mine.filter(c => c.level >= 90).length;
-  $("rC6").textContent = mine.filter(c => c.cons === 6).length;
-  $("roster").innerHTML = mine.map(c => `<div class="own r${c.rarity}" style="--c:var(--${c.element})" data-name="${esc(c.name)}">
-    <button type="button" class="remove" aria-label="Remove ${esc(c.name)}">×</button>
-    <span class="orb">${face(c.name)}</span><b>${esc(c.name)}</b><span class="stars">${"★".repeat(c.rarity)}</span>
-    ${hoyo[c.name] ? `<button type="button" class="build" data-build title="Weapon, artifacts and talents">
-      <img src="${esc(hoyo[c.name].weapon.icon)}" alt="" loading="lazy"><span>${hoyo[c.name].talents.map(t => t.level).join(" · ")}</span></button>` : ""}
-    <label>Lv <input type="number" min="1" max="100" value="${c.level}" aria-label="${esc(c.name)} level"></label>
-    <div class="cons"><span>C${c.cons}</span>${[1, 2, 3, 4, 5, 6].map(i => `<button type="button" data-c="${i}" class="${i <= c.cons ? "on" : ""}" aria-label="${esc(c.name)} constellation ${i}" aria-pressed="${i <= c.cons}"></button>`).join("")}</div>
-  </div>`).join("") || `<p class="empty">No characters added yet. Add them above, or send Claude screenshots of your character screen.</p>`;
+const mf = { element: "", rarity: "", q: "", sort: "level" };
+const talentSum = c => hoyo[c.name] ? hoyo[c.name].talents.reduce((a, t) => a + t.level, 0) : 0;
+const SORTS = {
+  level: (a, b) => b.level - a.level || b.rarity - a.rarity || b.cons - a.cons,
+  rarity: (a, b) => b.rarity - a.rarity || b.level - a.level,
+  cons: (a, b) => b.cons - a.cons || b.rarity - a.rarity || b.level - a.level,
+  talents: (a, b) => talentSum(b) - talentSum(a) || b.level - a.level,
+  name: () => 0,
+};
+function rosterCard(c) {
+  const h = hoyo[c.name], a = art(c.name);
+  const pic = a.card ? `<img class="ch-card" src="${esc(a.card)}" alt="" loading="lazy">`
+    : a.icon ? `<img class="ch-icon" src="${esc(a.icon)}" alt="" loading="lazy">` : `<span class="ch-letter">${esc(c.name[0])}</span>`;
+  return `<button type="button" class="ch r${c.rarity}" style="--c:var(--${c.element})" data-name="${esc(c.name)}"
+      aria-label="${esc(c.name)}, level ${c.level}, constellation ${c.cons}">
+    <span class="ch-art">${pic}</span>
+    <i class="ch-el" title="${esc(c.element)}"></i>
+    <b class="ch-cons${c.cons === 6 ? " max" : ""}">C${c.cons}</b>
+    ${h ? `<span class="ch-wep r${h.weapon.rarity}" title="${esc(h.weapon.name)} · Lv ${h.weapon.level} · R${h.weapon.refinement}"><img src="${esc(h.weapon.icon)}" alt="" loading="lazy"></span>` : ""}
+    <span class="ch-info"><b class="ch-name">${esc(c.name)}</b>
+      <span class="ch-meta"><span class="ch-lv">Lv. ${c.level}</span>${h ? `<span class="ch-tal" title="Talents: Normal Attack · Skill · Burst">${h.talents.map(t => t.level).join("/")}</span>` : ""}</span></span>
+  </button>`;
 }
+function renderRoster() {
+  const all = Object.entries(myRoster()).map(([name, c]) => ({ ...byName[name], ...c }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  $("rOwned").textContent = all.length;
+  $("rFive").textContent = all.filter(c => c.rarity === 5).length;
+  $("rMaxed").textContent = all.filter(c => c.level >= 90).length;
+  $("rC6").textContent = all.filter(c => c.cons === 6).length;
+  const shownList = all.filter(c => (!mf.element || c.element === mf.element) && (!mf.rarity || c.rarity === +mf.rarity) &&
+    c.name.toLowerCase().includes(mf.q)).sort(SORTS[mf.sort]);
+  rosterOrder = shownList.filter(c => hoyo[c.name]).map(c => c.name);
+  $("rosterCount").textContent = shownList.length === all.length ? `${all.length} characters` : `${shownList.length} of ${all.length} characters`;
+  $("roster").innerHTML = shownList.map(rosterCard).join("")
+    || `<p class="empty">${all.length ? "No characters match." : "No characters yet. Sync HoYoLAB, or add them below."}</p>`;
+}
+$("roster").onclick = e => {
+  const card = e.target.closest(".ch"); if (!card) return;
+  const name = card.dataset.name;
+  if (hoyo[name]) return showBuild(name);
+  /* not synced: open the manual editor on this character */
+  const c = myRoster()[name];
+  $("ownName").value = name; $("ownLevel").value = c.level; $("ownCons").value = c.cons;
+  $("manualEdit").open = true; $("manualEdit").scrollIntoView({ behavior: "smooth", block: "center" });
+};
+$("mSearch").oninput = e => { mf.q = e.target.value.trim().toLowerCase(); renderRoster(); };
+$("mSort").onchange = e => { mf.sort = e.target.value; renderRoster(); };
 $("ownForm").onsubmit = e => {
   e.preventDefault();
   const name = $("ownName").value;
   setOwned(name, { level: clamp($("ownLevel").value, 1, 100), cons: +$("ownCons").value, removed: false });
-  e.target.reset(); render(); toast(`${name} added`);
+  e.target.reset(); render(); toast(`${name} saved`);
+};
+$("ownRemove").onclick = () => {
+  const name = $("ownName").value;
+  if (!name || !myRoster()[name]) return toast("Choose a character you own first");
+  if (!confirm(`Remove ${name} from your characters?`)) return;
+  setOwned(name, { removed: true }); $("ownForm").reset(); render(); toast(`${name} removed`);
 };
 $("fromWishes").onclick = () => {
   const copies = {};
@@ -470,25 +507,6 @@ $("fromWishes").onclick = () => {
   const fresh = Object.keys(copies).filter(n => !have[n]);
   fresh.forEach(n => setOwned(n, { level: 1, cons: Math.min(6, copies[n] - 1), removed: false }));
   render(); toast(fresh.length ? `Added ${fresh.length}. Now set their real levels and constellations.` : "Everyone from your wish history is already here.");
-};
-$("roster").onclick = e => {
-  const card = e.target.closest(".own"), btn = e.target.closest("button");
-  if (!card || !btn) return;
-  const name = card.dataset.name;
-  if (btn.hasAttribute("data-build")) return showBuild(name);
-  if (btn.classList.contains("remove")) {
-    if (!confirm(`Remove ${name} from your characters?`)) return;
-    setOwned(name, { removed: true });
-  } else {
-    const n = +btn.dataset.c;
-    setOwned(name, { cons: myRoster()[name].cons === n ? n - 1 : n });
-  }
-  render();
-};
-$("roster").onchange = e => {
-  const card = e.target.closest(".own"); if (!card) return;
-  setOwned(card.dataset.name, { level: clamp(e.target.value, 1, 100) });
-  render();
 };
 
 /* ---------- builds (HoYoLAB sync) ---------- */
@@ -678,13 +696,13 @@ function renderCodex() {
   $("codex").innerHTML = list.map(c => `<button class="char r${c.rarity}${S.target === c.name ? " sel" : ""}" style="--c:var(--${c.element})" data-name="${esc(c.name)}">
     <span class="orb">${face(c.name)}</span><b>${esc(c.name)}</b><span class="stars">${"★".repeat(c.rarity)}</span><small>${c.element}${c.weapon !== "?" ? " · " + c.weapon : ""}</small><small>${c.region}${c.upcoming ? " · soon" : ""}</small>${have[c.name] ? `<small class="badge">Owned · C${have[c.name].cons} · Lv ${have[c.name].level}</small>` : ""}</button>`).join("") || `<p class="empty">No characters match.</p>`;
 }
-function pills(el, key, options) {
+function pills(el, key, options, state = filt, redraw = () => renderCodex()) {
   el.innerHTML = options.map(([v, text, color]) => `<button type="button" data-v="${v}" aria-pressed="${v === ""}" ${color ? `style="--c:${color}"` : ""}>${text}</button>`).join("");
   el.onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
-    filt[key] = b.dataset.v;
+    state[key] = b.dataset.v;
     el.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
-    renderCodex();
+    redraw();
   };
 }
 
@@ -836,6 +854,8 @@ $("ownCons").innerHTML = [0, 1, 2, 3, 4, 5, 6].map(i => `<option value="${i}">C$
 $("fRegion").innerHTML = `<option value="">All regions</option>` + [...new Set(chars.map(c => c.region))].map(r => `<option>${r}</option>`).join("");
 pills($("fElement"), "element", [["", "All"], ...["Pyro", "Hydro", "Anemo", "Electro", "Dendro", "Cryo", "Geo"].map(e => [e, e, `var(--${e})`])]);
 pills($("fRarity"), "rarity", [["", "Any ★"], ["5", "5★"], ["4", "4★"]]);
+pills($("mElement"), "element", [["", "All"], ...["Pyro", "Hydro", "Anemo", "Electro", "Dendro", "Cryo", "Geo"].map(e => [e, e, `var(--${e})`])], mf, renderRoster);
+pills($("mRarity"), "rarity", [["", "Any ★"], ["5", "5★"], ["4", "4★"]], mf, renderRoster);
 
 /* charts are drawn to fit their box, so redraw when the width changes (e.g. phone rotated) */
 let lastWidth = innerWidth, resizeTimer;

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#171a40">
 <title>Wishing Astrolabe · Genshin Pity Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=9"><!-- bump v when style.css changes, so browsers fetch the new one -->
+<link rel="stylesheet" href="style.css?v=10"><!-- bump v when style.css changes, so browsers fetch the new one -->
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -184,22 +184,36 @@
   <!-- MY CHARACTERS -->
   <section class="panel" id="mine">
     <h2>My Characters</h2>
-    <div class="tiles four">
-      <div class="tile"><b id="rOwned">0</b><span>characters owned</span></div>
-      <div class="tile"><b id="rFive">0</b><span>5★ owned</span></div>
-      <div class="tile"><b id="rMaxed">0</b><span>at level 90 or higher</span></div>
-      <div class="tile"><b id="rC6">0</b><span>at C6</span></div>
+    <div class="mine-stats">
+      <div><b id="rOwned">0</b><span>owned</span></div>
+      <div><b id="rFive">0</b><span>5★</span></div>
+      <div><b id="rMaxed">0</b><span>Lv 90+</span></div>
+      <div><b id="rC6">0</b><span>at C6</span></div>
     </div>
-    <form id="ownForm" class="fiveform">
-      <strong>Add a character</strong>
-      <select id="ownName" required aria-label="Character"></select>
-      <label class="field inline">level <input id="ownLevel" type="number" min="1" max="100" value="1" required></label>
-      <label class="field inline">constellation <select id="ownCons"></select></label>
-      <button class="gold">Add</button>
-      <button type="button" id="fromWishes" class="ghost">Add from my wish history</button>
-    </form>
+    <div class="mine-bar">
+      <input id="mSearch" type="search" placeholder="Search…" aria-label="Search your characters">
+      <div class="pills" id="mElement"></div>
+      <div class="pills" id="mRarity"></div>
+      <label class="sortby">Sort by
+        <select id="mSort">
+          <option value="level">Level</option><option value="rarity">Rarity</option><option value="cons">Constellation</option>
+          <option value="talents">Talents</option><option value="name">Name</option>
+        </select></label>
+    </div>
+    <p class="fine" id="rosterCount"></p>
     <div class="roster" id="roster"></div>
-    <p class="fine">Synced characters show their weapon and talent levels (Normal Attack · Skill · Burst). Tap one to see the full build.</p>
+    <details class="manual" id="manualEdit">
+      <summary>Add or edit a character by hand</summary>
+      <p class="fine">Only needed for characters HoYoLAB hasn't synced yet. A newer sync replaces these edits.</p>
+      <form id="ownForm" class="fiveform">
+        <select id="ownName" required aria-label="Character"></select>
+        <label class="field inline">level <input id="ownLevel" type="number" min="1" max="100" value="1" required></label>
+        <label class="field inline">constellation <select id="ownCons"></select></label>
+        <button class="gold">Save</button>
+        <button type="button" id="ownRemove" class="ghost">Remove</button>
+        <button type="button" id="fromWishes" class="ghost">Add from my wish history</button>
+      </form>
+    </details>
   </section>
 
   <!-- EXPLORATION (HoYoLAB sync) -->
