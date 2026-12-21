@@ -19,7 +19,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 
 /* ---------- saved state ---------- */
 const INCOME = { commissions: 60, self: 0, welkin: false, abyss: { 9: 9, 10: 9, 11: 0, 12: 0 }, theater: { mode: "Easy", acts: 3, arcana: 0 }, shop: 5 };
-const defaults = { manual: [], primogems: 0, fates: 0, resourcesAt: null, target: "", owned: {}, income: INCOME, claimed: {}, plan: {}, extras: [] };
+const defaults = { manual: [], primogems: 0, fates: 0, resourcesAt: null, target: "", owned: {}, income: INCOME, claimed: {}, plan: {}, extras: [], affix: {} };
 let S = { ...defaults };
 try { S = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { console.warn("Saved data unreadable", e); }
 S.income = { ...INCOME, ...S.income };
@@ -443,6 +443,7 @@ function setOwned(name, changes) {
 function renderRoster() {
   const mine = Object.entries(myRoster()).map(([name, c]) => ({ ...byName[name], ...c }))
     .sort((a, b) => b.rarity - a.rarity || b.level - a.level || a.name.localeCompare(b.name));
+  rosterOrder = mine.filter(c => hoyo[c.name]).map(c => c.name);
   $("rOwned").textContent = mine.length;
   $("rFive").textContent = mine.filter(c => c.rarity === 5).length;
   $("rMaxed").textContent = mine.filter(c => c.level >= 90).length;
@@ -492,37 +493,129 @@ $("roster").onchange = e => {
 
 /* ---------- builds (HoYoLAB sync) ---------- */
 const TALENT_LABELS = ["Normal Attack", "Elemental Skill", "Elemental Burst"];
-const statRow = s => `<div><span>${esc(s.name)}</span><b>${esc(s.value)}</b></div>`;
+const PCT_STATS = new Set(["ATK", "HP", "DEF"]);
+const affixKey = (name, value) => PCT_STATS.has(name) && String(value).endsWith("%") ? name + "%" : name;
+const affixLabel = k => k.endsWith("%") ? k.slice(0, -1) + " Percentage" : k;
+let rosterOrder = [], shown = "";
+/* the stats you care about on this character: yours if you've marked any, else crit + the Sands main stat */
+function marked(name) {
+  if (S.affix && S.affix[name]) return new Set(S.affix[name]);
+  const sands = hoyo[name].artifacts.find(a => a.slot === "Sands of Eon");
+  return new Set(["CRIT Rate", "CRIT DMG", ...(sands ? [affixKey(sands.main.name, sands.main.value)] : [])]);
+}
+function toggleAffix(name, key) {
+  const set = marked(name);
+  set.has(key) ? set.delete(key) : set.add(key);
+  S.affix = { ...(S.affix || {}), [name]: [...set] }; save(); showBuild(name);
+}
+const lock = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-2a2 2 0 0 1 4 0v2h-4Z"/></svg>`;
 function showBuild(name) {
   const c = hoyo[name]; if (!c) return;
-  const w = c.weapon;
-  $("buildBody").innerHTML = `<div class="bd-head" style="--c:var(--${c.element})">
-      <span class="orb">${face(name)}</span>
-      <div><h2>${esc(name)}</h2><p>${"★".repeat(c.rarity)} · Lv ${c.level} · C${c.cons} · Friendship ${c.friendship}</p></div>
+  shown = name;
+  const w = c.weapon, mk = marked(name);
+  const mainAffixes = c.artifacts.filter(a => ["Sands of Eon", "Goblet of Eonothem", "Circlet of Logos"].includes(a.slot)).map(a => affixKey(a.main.name, a.main.value));
+  const minorAffixes = [...new Set(c.artifacts.flatMap(a => a.subs.map(s => affixKey(s.name, s.value))))];
+  const chip = k => `<button type="button" class="affix${mk.has(k) ? " on" : ""}" data-affix="${esc(k)}">${esc(affixLabel(k))}</button>`;
+  const i = rosterOrder.indexOf(name);
+  $("buildBody").innerHTML = `<div class="bd" style="--c:var(--${c.element})">
+    <div class="bd-nav">
+      <button type="button" class="ghost" data-go="${esc(rosterOrder[i - 1] || "")}" ${i > 0 ? "" : "disabled"} aria-label="Previous character">‹</button>
+      <span>${i + 1} / ${rosterOrder.length}</span>
+      <button type="button" class="ghost" data-go="${esc(rosterOrder[i + 1] || "")}" ${i >= 0 && i < rosterOrder.length - 1 ? "" : "disabled"} aria-label="Next character">›</button>
     </div>
-    <div class="bd-grid">
-      <div><h3>Talents</h3><div class="talents">${c.talents.map((t, i) => `<div title="${esc(t.name)}"><b>${t.level}</b><span>${TALENT_LABELS[i] || esc(t.name)}</span></div>`).join("")}</div>
-        <h3>Weapon</h3><div class="weapon r${w.rarity}"><img src="${esc(w.icon)}" alt="">
-          <div><b>${esc(w.name)}</b><span>${"★".repeat(w.rarity)} · Lv ${w.level} · R${w.refinement}</span>
-          <span>${esc(w.main.name)} ${esc(w.main.value)}${w.sub ? ` · ${esc(w.sub.name)} ${esc(w.sub.value)}` : ""}</span></div></div>
-        ${c.sets.length ? `<h3>Set bonuses</h3>${c.sets.map(s => `<div class="setb"><b>${esc(s.name)} (${s.count})</b>${s.bonuses.map(b => `<p>${esc(b)}</p>`).join("")}</div>`).join("")}` : ""}
+    <div class="bd-top">
+      <div class="bd-art">
+        ${c.art ? `<img class="splash" src="${esc(c.art)}" alt="">` : `<span class="orb">${face(name)}</span>`}
+        <ol class="bd-cons" aria-label="Constellations">${c.constellations.map((k, n) => `<li class="${k.on ? "on" : ""}" title="C${n + 1} · ${esc(k.name)}${k.on ? "" : " (locked)"}\n\n${esc(k.effect)}">
+          <img src="${esc(k.icon)}" alt="" loading="lazy">${k.on ? "" : lock}</li>`).join("")}</ol>
+        <div class="bd-foot">
+          <p class="friend">♡ Friendship Level: <b>${c.friendship}</b></p>
+          <div class="bd-tal">${c.talents.map((t, n) => `<div title="${esc(t.name)}"><span class="ti"><img src="${esc(t.icon)}" alt="" loading="lazy"><b>${t.level}</b></span><small>${TALENT_LABELS[n] || ""}</small></div>`).join("")}</div>
+        </div>
       </div>
-      <div><h3>Stats</h3><div class="bd-stats">${c.stats.map(statRow).join("")}</div></div>
+      <div class="bd-side">
+        <div class="bd-title"><i class="el" title="${esc(c.element)}"></i><h2>${esc(name)}</h2><span class="lv">Lv. ${c.level}</span><span class="lv">C${c.cons}</span>
+          <div class="stars">${"★".repeat(c.rarity)}</div></div>
+        <div class="bd-card"><h4>Character Stats</h4><div class="bd-stats">${c.stats.map(s => `<div><span>${esc(s.name)}</span>
+          ${s.add ? `<small>${esc(s.base)}<em>+${esc(s.add)}</em></small>` : "<small></small>"}<b>${esc(s.value)}</b></div>`).join("")}</div></div>
+        <div class="bd-card"><h4>Weapon</h4><div class="wep">
+          <span class="wep-icon r${w.rarity}"><img src="${esc(w.icon)}" alt=""><i>R${w.refinement}</i></span>
+          <div><p><b>${esc(w.name)}</b><span class="lv">Lv. ${w.level}</span></p>
+            <small>${"★".repeat(w.rarity)}${w.type ? ` · ${esc(w.type)}` : ""}</small>
+            <small>${esc(w.main.name)}: ${esc(w.main.value)}</small>${w.sub ? `<small>${esc(w.sub.name)}: ${esc(w.sub.value)}</small>` : ""}</div>
+        </div></div>
+      </div>
     </div>
-    <h3>Artifacts</h3>
-    <div class="arts">${c.artifacts.length ? c.artifacts.map(a => `<div class="art r${a.rarity}">
-      <div class="art-top"><img src="${esc(a.icon)}" alt="" loading="lazy"><div><small>${esc(a.slot)} · +${a.level}</small><b>${esc(a.main.name)} ${esc(a.main.value)}</b></div></div>
-      <small class="art-set">${esc(a.set)}</small>
-      <ul>${a.subs.map(s => `<li><span>${esc(s.name)}</span><b>${esc(s.value)}</b><i title="${s.rolls + 1} roll(s)">${"•".repeat(s.rolls + 1)}</i></li>`).join("")}</ul>
-    </div>`).join("") : `<p class="fine">No artifacts equipped.</p>`}</div>`;
-  $("buildDlg").showModal();
+    <div class="bd-card bd-arts"><h4>Artifacts</h4>
+      ${c.artifacts.length ? `<div class="affixes"><span>Main Affixes:</span>${[...new Set(mainAffixes)].map(chip).join("")}</div>
+      <div class="affixes"><span>Minor Affixes:</span>${minorAffixes.map(chip).join("")}</div>
+      <p class="fine">Tap a stat to mark it. Marked stats are highlighted in gold, the same as HoYoLAB's Mark Affix.</p>
+      <div class="arts">${c.artifacts.map(a => {
+        const mainKey = affixKey(a.main.name, a.main.value);
+        return `<div class="art r${a.rarity}">
+          <div class="art-head"><div><b title="${esc(a.name)}">${esc(a.name)}</b><span class="lv">Lv. ${a.level}</span></div>
+            <img src="${esc(a.icon)}" alt="" loading="lazy"></div>
+          <div class="art-stars">${"★".repeat(a.rarity)}</div>
+          <p class="art-main${mk.has(mainKey) ? " on" : ""}"><span>${esc(a.main.name)}</span><b>${esc(a.main.value)}</b></p>
+          <ul>${a.subs.map(s => `<li class="${mk.has(affixKey(s.name, s.value)) ? "on" : ""}"><span>${esc(s.name)}${s.rolls ? `<i title="upgraded ${s.rolls}×">${s.rolls}</i>` : ""}</span><b>+${esc(s.value)}</b></li>`).join("")}</ul>
+          <small class="art-set" title="${esc(a.set)}">${esc(a.set)}</small>
+        </div>`;
+      }).join("")}</div>
+      ${c.sets.length ? `<div class="sets">${c.sets.map(s => `<div class="setb"><b>${esc(s.name)} <span>(${s.count})</span></b>${s.bonuses.map((b, n) => `<p><em>${n ? 4 : 2}-Piece</em> ${esc(b)}</p>`).join("")}</div>`).join("")}</div>` : ""}`
+      : `<p class="fine">No artifacts equipped.</p>`}
+    </div>
+  </div>`;
+  if (!$("buildDlg").open) $("buildDlg").showModal();
 }
+$("buildBody").onclick = e => {
+  const go = e.target.closest("[data-go]"), af = e.target.closest("[data-affix]");
+  if (go && go.dataset.go) showBuild(go.dataset.go);
+  if (af) toggleAffix(shown, af.dataset.affix);
+};
+document.addEventListener("keydown", e => {
+  if (!$("buildDlg").open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const i = rosterOrder.indexOf(shown), to = e.key === "ArrowLeft" ? rosterOrder[i - 1] : e.key === "ArrowRight" ? rosterOrder[i + 1] : null;
+  if (to) { e.preventDefault(); showBuild(to); }
+});
 $("buildClose").onclick = () => $("buildDlg").close();
 $("buildDlg").onclick = e => { if (e.target === $("buildDlg")) $("buildDlg").close(); };
 
-const pctBar = (label, sub, value, max, extra = "") => {
+/* ---------- sync button: runs the GitHub Action, then reloads once the new data is live ---------- */
+const REPO = "mskstanmay/genshin-pulls-dashboard", WORKFLOW = "sync.yml", TOKEN_KEY = "astrolabe-gh-token";
+const latestSync = async () => {
+  const text = await (await fetch(`hoyolab.js?t=${Date.now()}`, { cache: "no-store" })).text();
+  return (text.match(/"syncedAt":"([^"]+)"/) || [])[1];
+};
+$("syncBtn").onclick = async () => {
+  const btn = $("syncBtn");
+  let token = localStorage.getItem(TOKEN_KEY);
+  if (!token) {
+    token = (prompt("One-tap sync needs a GitHub token (fine-grained, only this repository, permission “Actions: Read and write”). It's saved only in this browser.\n\nPaste it here, or press Cancel to open GitHub and press “Run workflow” there yourself.") || "").trim();
+    if (!token) { open(`https://github.com/${REPO}/actions/workflows/${WORKFLOW}`, "_blank", "noopener"); return; }
+    localStorage.setItem(TOKEN_KEY, token);
+  }
+  btn.disabled = true; btn.textContent = "⟳ Syncing…";
+  const before = H ? H.syncedAt : "";
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
+      method: "POST", headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main" }) });
+    if (r.status === 401 || r.status === 403 || r.status === 404) { localStorage.removeItem(TOKEN_KEY); throw new Error("GitHub refused the token. Tap Sync to paste a new one."); }
+    if (!r.ok) throw new Error(`GitHub said ${r.status}`);
+    toast("Sync started. This page will refresh in about 2 minutes.");
+    for (let n = 0; n < 40; n++) {                      /* up to ~7 minutes */
+      await new Promise(ok => setTimeout(ok, 10e3));
+      const now = await latestSync().catch(() => null);
+      if (now && now !== before) { toast("Synced ✨"); setTimeout(() => location.reload(), 800); return; }
+    }
+    throw new Error("Still waiting on GitHub. Check the Actions tab.");
+  } catch (err) {
+    toast(err.message);
+  } finally { btn.disabled = false; btn.textContent = "⟳ Sync HoYoLAB"; }
+};
+
+const pctBar = (label, sub, value, max, extra = "", slack = 0) => {
   const p = max ? Math.min(100, value / max * 100) : 0;
-  return `<div class="pbar${p >= 100 ? " full" : ""}"><div class="pb-label"><b>${label}</b><small>${sub}</small></div>
+  return `<div class="pbar${value >= max - slack ? " full" : ""}"><div class="pb-label"><b>${label}</b><small>${sub}</small></div>
     <div class="pb-track"><i style="width:${p}%"></i></div><span class="pb-num">${extra || `${value} / ${max}`}</span></div>`;
 };
 function renderWorld() {
@@ -532,7 +625,7 @@ function renderWorld() {
   $("wAR").textContent = H.account.ar;
   $("wDays").textContent = fmt(H.account.days);
   $("wAch").textContent = fmt(H.account.achievements);
-  $("oculi").innerHTML = H.oculi.map(o => pctBar(o.name, o.region, o.found, o.total)).join("");
+  $("oculi").innerHTML = H.oculi.map(o => pctBar(o.name, o.region, o.found, o.total, "", 1)).join("");
   $("explore").innerHTML = H.regions.map(r => pctBar(esc(r.name), r.areas.length ? `${r.areas.length} areas` : "", r.explored, 100, `${r.explored.toFixed(1)}%`)).join("");
 }
 

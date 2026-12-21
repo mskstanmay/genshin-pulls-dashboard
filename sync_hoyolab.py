@@ -3,11 +3,13 @@
     pip install genshin
     python sync_hoyolab.py
 
-Needs ltuid_v2 and ltoken_v2 in .env (copied from hoyolab.com cookies; .env is git-ignored).
+Needs ltuid_v2 and ltoken_v2 in .env (copied from hoyolab.com cookies; .env is git-ignored),
+or as LTUID_V2 / LTOKEN_V2 environment variables (the GitHub Action passes them from repo secrets).
 The UID and nickname are left out on purpose, because the site is public.
 """
 import asyncio
 import json
+import os
 import pathlib
 import re
 from datetime import datetime, timezone
@@ -32,11 +34,14 @@ OCULI = [
     ("lunoculi", "Lunoculus", "Nod-Krai", 271),
     ("cryoculi", "Cryoculus", "Snezhnaya", 140),
 ]
+WEAPON_TYPES = {1: "Sword", 10: "Catalyst", 11: "Claymore", 12: "Bow", 13: "Polearm"}
 THEATER_MODES = {1: "Easy", 2: "Normal", 3: "Hard", 4: "Visionary", 5: "Lunar"}
 
 
 def read_env():
-    env = {}
+    env = {k: os.environ[k.upper()] for k in ("ltuid_v2", "ltoken_v2") if os.environ.get(k.upper())}
+    if env or not (ROOT / ".env").exists():
+        return env
     for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
         if "=" in line and not line.lstrip().startswith("#"):
             k, v = line.split("=", 1)
@@ -54,7 +59,10 @@ def plain(text):
 
 
 def stat(p):
-    return {"name": p.info.name, "value": str(p.final)}
+    out = {"name": p.info.name, "value": str(p.final)}
+    if str(p.add or "").strip():                       # base + bonus split, as HoYoLAB shows it
+        out["base"], out["add"] = str(p.base), str(p.add)
+    return out
 
 
 def character(c):
@@ -68,8 +76,12 @@ def character(c):
         "level": c.level,
         "cons": c.constellation,
         "friendship": c.friendship,
+        "art": c.display_image,
+        "constellations": [{"name": k.name, "icon": k.icon, "on": k.activated, "effect": plain(k.effect)}
+                           for k in sorted(c.constellations, key=lambda k: k.pos)],
         "weapon": {
             "name": c.weapon.name, "rarity": c.weapon.rarity, "level": c.weapon.level,
+            "type": WEAPON_TYPES.get(c.weapon.type, ""), "ascension": c.weapon.ascension,
             "refinement": c.weapon.refinement, "icon": c.weapon.icon,
             "main": stat(c.weapon.main_stat),
             "sub": stat(c.weapon.sub_stat) if c.weapon.sub_stat else None,
@@ -84,7 +96,7 @@ def character(c):
                   "bonuses": [plain(e.effect) for e in s["effects"] if e.required_piece_num <= s["count"]]}
                  for name, s in sets.items() if s["count"] >= 2],
         # the three active talents: Normal Attack, Elemental Skill, Elemental Burst
-        "talents": [{"name": s.name, "level": s.level} for s in c.skills if s.skill_type == 1][:3],
+        "talents": [{"name": s.name, "level": s.level, "icon": s.icon} for s in c.skills if s.skill_type == 1][:3],
         "stats": [stat(p) for p in c.selected_properties],
     }
 
