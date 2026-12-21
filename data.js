@@ -222,7 +222,7 @@ window.LEDGER = {
     {"time": "2026-12-21 03:41:33", "name": "Bloodtainted Greatsword", "rarity": 3},
     {"time": "2026-12-21 04:22:27", "name": "Black Tassel", "rarity": 3},
     {"time": "2026-12-21 04:41:03", "name": "Slingshot", "rarity": 3},
-    {"time": "2026-12-21 05:08:40", "name": "3★ weapon (name pending)", "rarity": 3, "approx": true},
+    {"time": "2026-12-21 05:08:40", "name": "Sharpshooter's Oath", "rarity": 3, "approx": true},
     {"time": "2026-12-21 16:02:16", "name": "Anastasya", "rarity": 5, "featured": true}
   ]
 };
