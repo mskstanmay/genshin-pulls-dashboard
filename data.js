@@ -1,4 +1,7 @@
-/* YOUR WISH LEDGER — Claude updates this file from your in-game screenshots.
+/* ALL OF THE TRACKER'S DATA, in four parts: LEDGER (your wishes), CHARACTERS, BANNERS, STANDARD_FIVES.
+ * (Your HoYoLAB account data lives in hoyolab.js, which sync_hoyolab.py rewrites automatically.)
+ *
+ * LEDGER: YOUR WISHES. Claude updates this part from your in-game screenshots.
  *
  * syncedAt : ISO time of the last screenshot sync (null = never). Anything you logged
  *            by hand in the page BEFORE this time is replaced by this file.
@@ -226,3 +229,163 @@ window.LEDGER = {
     {"time": "2026-12-21 16:02:16", "name": "Anastasya", "rarity": 5, "featured": true}
   ]
 };
+
+/* ---------------------------------------------------------------------------------------------
+ * CHARACTERS: every playable character (roster as of v7.2, source: redbean.ai, 28 Nov 2026,
+ * plus the announced v7.3 characters). Portraits are found by name: images/icon/<name>.webp and
+ * images/card/<name>.webp, lower-case with dashes (e.g. "Hu Tao" -> hu-tao.webp).
+ * Add upcoming: true to a character that's announced but not released yet.
+ * card: false = no card art, icon only.
+ * ------------------------------------------------------------------------------------------- */
+window.CHARACTERS = [
+  /* Mondstadt */
+  { name: "Albedo",             element: "Geo",       rarity: 5, weapon: "Sword",      region: "Mondstadt",   version: "1.2" },
+  { name: "Amber",              element: "Pyro",      rarity: 4, weapon: "Bow",        region: "Mondstadt",   version: "1.0" },
+  { name: "Barbara",            element: "Hydro",     rarity: 4, weapon: "Catalyst",   region: "Mondstadt",   version: "1.0" },
+  { name: "Bennett",            element: "Pyro",      rarity: 4, weapon: "Sword",      region: "Mondstadt",   version: "1.0" },
+  { name: "Dahlia",             element: "Hydro",     rarity: 4, weapon: "Sword",      region: "Mondstadt",   version: "5.7" },
+  { name: "Diluc",              element: "Pyro",      rarity: 5, weapon: "Claymore",   region: "Mondstadt",   version: "1.0" },
+  { name: "Diona",              element: "Cryo",      rarity: 4, weapon: "Bow",        region: "Mondstadt",   version: "1.1" },
+  { name: "Durin",              element: "Pyro",      rarity: 5, weapon: "Sword",      region: "Mondstadt",   version: "Luna III" },
+  { name: "Eula",               element: "Cryo",      rarity: 5, weapon: "Claymore",   region: "Mondstadt",   version: "1.5" },
+  { name: "Fischl",             element: "Electro",   rarity: 4, weapon: "Bow",        region: "Mondstadt",   version: "1.0" },
+  { name: "Jean",               element: "Anemo",     rarity: 5, weapon: "Sword",      region: "Mondstadt",   version: "1.0" },
+  { name: "Kaeya",              element: "Cryo",      rarity: 4, weapon: "Sword",      region: "Mondstadt",   version: "1.0" },
+  { name: "Klee",               element: "Pyro",      rarity: 5, weapon: "Catalyst",   region: "Mondstadt",   version: "1.0" },
+  { name: "Lisa",               element: "Electro",   rarity: 4, weapon: "Catalyst",   region: "Mondstadt",   version: "1.0" },
+  { name: "Lohen",              element: "Cryo",      rarity: 5, weapon: "Polearm",    region: "Mondstadt",   version: "Luna VII" },
+  { name: "Mika",               element: "Cryo",      rarity: 4, weapon: "Polearm",    region: "Mondstadt",   version: "3.5" },
+  { name: "Mona",               element: "Hydro",     rarity: 5, weapon: "Catalyst",   region: "Mondstadt",   version: "1.0" },
+  { name: "Noelle",             element: "Geo",       rarity: 4, weapon: "Claymore",   region: "Mondstadt",   version: "1.0" },
+  { name: "Prune",              element: "Anemo",     rarity: 4, weapon: "Catalyst",   region: "Mondstadt",   version: "Luna VII" },
+  { name: "Razor",              element: "Electro",   rarity: 4, weapon: "Claymore",   region: "Mondstadt",   version: "1.0" },
+  { name: "Rosaria",            element: "Cryo",      rarity: 4, weapon: "Polearm",    region: "Mondstadt",   version: "1.4" },
+  { name: "Sucrose",            element: "Anemo",     rarity: 4, weapon: "Catalyst",   region: "Mondstadt",   version: "1.0" },
+  { name: "Varka",              element: "Anemo",     rarity: 5, weapon: "Claymore",   region: "Mondstadt",   version: "Luna V" },
+  { name: "Venti",              element: "Anemo",     rarity: 5, weapon: "Bow",        region: "Mondstadt",   version: "1.0" },
+  /* Liyue */
+  { name: "Baizhu",             element: "Dendro",    rarity: 5, weapon: "Catalyst",   region: "Liyue",       version: "3.6" },
+  { name: "Beidou",             element: "Electro",   rarity: 4, weapon: "Claymore",   region: "Liyue",       version: "1.0" },
+  { name: "Chongyun",           element: "Cryo",      rarity: 4, weapon: "Claymore",   region: "Liyue",       version: "1.0" },
+  { name: "Gaming",             element: "Pyro",      rarity: 4, weapon: "Claymore",   region: "Liyue",       version: "4.4" },
+  { name: "Ganyu",              element: "Cryo",      rarity: 5, weapon: "Bow",        region: "Liyue",       version: "1.2" },
+  { name: "Hu Tao",             element: "Pyro",      rarity: 5, weapon: "Polearm",    region: "Liyue",       version: "1.3" },
+  { name: "Keqing",             element: "Electro",   rarity: 5, weapon: "Sword",      region: "Liyue",       version: "1.0" },
+  { name: "Lan Yan",            element: "Anemo",     rarity: 4, weapon: "Catalyst",   region: "Liyue",       version: "5.3" },
+  { name: "Ningguang",          element: "Geo",       rarity: 4, weapon: "Catalyst",   region: "Liyue",       version: "1.0" },
+  { name: "Qiqi",               element: "Cryo",      rarity: 5, weapon: "Sword",      region: "Liyue",       version: "1.0" },
+  { name: "Shenhe",             element: "Cryo",      rarity: 5, weapon: "Polearm",    region: "Liyue",       version: "2.4" },
+  { name: "Xiangling",          element: "Pyro",      rarity: 4, weapon: "Polearm",    region: "Liyue",       version: "1.0" },
+  { name: "Xianyun",            element: "Anemo",     rarity: 5, weapon: "Catalyst",   region: "Liyue",       version: "4.4" },
+  { name: "Xiao",               element: "Anemo",     rarity: 5, weapon: "Polearm",    region: "Liyue",       version: "1.3" },
+  { name: "Xingqiu",            element: "Hydro",     rarity: 4, weapon: "Sword",      region: "Liyue",       version: "1.0" },
+  { name: "Xinyan",             element: "Pyro",      rarity: 4, weapon: "Claymore",   region: "Liyue",       version: "1.1" },
+  { name: "Yanfei",             element: "Pyro",      rarity: 4, weapon: "Catalyst",   region: "Liyue",       version: "1.5" },
+  { name: "Yaoyao",             element: "Dendro",    rarity: 4, weapon: "Polearm",    region: "Liyue",       version: "3.4" },
+  { name: "Yelan",              element: "Hydro",     rarity: 5, weapon: "Bow",        region: "Liyue",       version: "2.7" },
+  { name: "Yun Jin",            element: "Geo",       rarity: 4, weapon: "Polearm",    region: "Liyue",       version: "2.4" },
+  { name: "Zhongli",            element: "Geo",       rarity: 5, weapon: "Polearm",    region: "Liyue",       version: "1.1" },
+  { name: "Zibai",              element: "Geo",       rarity: 5, weapon: "Sword",      region: "Liyue",       version: "Luna IV" },
+  /* Inazuma */
+  { name: "Arataki Itto",       element: "Geo",       rarity: 5, weapon: "Claymore",   region: "Inazuma",     version: "2.3" },
+  { name: "Chiori",             element: "Geo",       rarity: 5, weapon: "Sword",      region: "Inazuma",     version: "4.5" },
+  { name: "Gorou",              element: "Geo",       rarity: 4, weapon: "Bow",        region: "Inazuma",     version: "2.3" },
+  { name: "Kaedehara Kazuha",   element: "Anemo",     rarity: 5, weapon: "Sword",      region: "Inazuma",     version: "1.6" },
+  { name: "Kamisato Ayaka",     element: "Cryo",      rarity: 5, weapon: "Sword",      region: "Inazuma",     version: "2.0" },
+  { name: "Kamisato Ayato",     element: "Hydro",     rarity: 5, weapon: "Sword",      region: "Inazuma",     version: "2.6" },
+  { name: "Kirara",             element: "Dendro",    rarity: 4, weapon: "Sword",      region: "Inazuma",     version: "3.7" },
+  { name: "Kujou Sara",         element: "Electro",   rarity: 4, weapon: "Bow",        region: "Inazuma",     version: "2.1" },
+  { name: "Kuki Shinobu",       element: "Electro",   rarity: 4, weapon: "Sword",      region: "Inazuma",     version: "2.7" },
+  { name: "Raiden Shogun",      element: "Electro",   rarity: 5, weapon: "Polearm",    region: "Inazuma",     version: "2.1" },
+  { name: "Sangonomiya Kokomi", element: "Hydro",     rarity: 5, weapon: "Catalyst",   region: "Inazuma",     version: "2.1" },
+  { name: "Sayu",               element: "Anemo",     rarity: 4, weapon: "Claymore",   region: "Inazuma",     version: "2.0" },
+  { name: "Shikanoin Heizou",   element: "Anemo",     rarity: 4, weapon: "Catalyst",   region: "Inazuma",     version: "2.8" },
+  { name: "Thoma",              element: "Pyro",      rarity: 4, weapon: "Polearm",    region: "Inazuma",     version: "2.2" },
+  { name: "Yae Miko",           element: "Electro",   rarity: 5, weapon: "Catalyst",   region: "Inazuma",     version: "2.5" },
+  { name: "Yoimiya",            element: "Pyro",      rarity: 5, weapon: "Bow",        region: "Inazuma",     version: "2.0" },
+  { name: "Yumemizuki Mizuki",  element: "Anemo",     rarity: 5, weapon: "Catalyst",   region: "Inazuma",     version: "5.4" },
+  /* Sumeru */
+  { name: "Alhaitham",          element: "Dendro",    rarity: 5, weapon: "Sword",      region: "Sumeru",      version: "3.4" },
+  { name: "Candace",            element: "Hydro",     rarity: 4, weapon: "Polearm",    region: "Sumeru",      version: "3.1" },
+  { name: "Collei",             element: "Dendro",    rarity: 4, weapon: "Bow",        region: "Sumeru",      version: "3.0" },
+  { name: "Cyno",               element: "Electro",   rarity: 5, weapon: "Polearm",    region: "Sumeru",      version: "3.1" },
+  { name: "Dehya",              element: "Pyro",      rarity: 5, weapon: "Claymore",   region: "Sumeru",      version: "3.5" },
+  { name: "Dori",               element: "Electro",   rarity: 4, weapon: "Claymore",   region: "Sumeru",      version: "3.0" },
+  { name: "Faruzan",            element: "Anemo",     rarity: 4, weapon: "Bow",        region: "Sumeru",      version: "3.3" },
+  { name: "Kaveh",              element: "Dendro",    rarity: 4, weapon: "Claymore",   region: "Sumeru",      version: "3.6" },
+  { name: "Layla",              element: "Cryo",      rarity: 4, weapon: "Sword",      region: "Sumeru",      version: "3.2" },
+  { name: "Nahida",             element: "Dendro",    rarity: 5, weapon: "Catalyst",   region: "Sumeru",      version: "3.2" },
+  { name: "Nilou",              element: "Hydro",     rarity: 5, weapon: "Sword",      region: "Sumeru",      version: "3.1" },
+  { name: "Sethos",             element: "Electro",   rarity: 4, weapon: "Bow",        region: "Sumeru",      version: "4.7" },
+  { name: "Tighnari",           element: "Dendro",    rarity: 5, weapon: "Bow",        region: "Sumeru",      version: "3.0" },
+  { name: "Wanderer",           element: "Anemo",     rarity: 5, weapon: "Catalyst",   region: "Sumeru",      version: "3.3" },
+  /* Fontaine */
+  { name: "Charlotte",          element: "Cryo",      rarity: 4, weapon: "Catalyst",   region: "Fontaine",    version: "4.2" },
+  { name: "Chevreuse",          element: "Pyro",      rarity: 4, weapon: "Polearm",    region: "Fontaine",    version: "4.3" },
+  { name: "Clorinde",           element: "Electro",   rarity: 5, weapon: "Sword",      region: "Fontaine",    version: "4.7" },
+  { name: "Emilie",             element: "Dendro",    rarity: 5, weapon: "Polearm",    region: "Fontaine",    version: "4.8" },
+  { name: "Escoffier",          element: "Cryo",      rarity: 5, weapon: "Polearm",    region: "Fontaine",    version: "5.6" },
+  { name: "Freminet",           element: "Cryo",      rarity: 4, weapon: "Claymore",   region: "Fontaine",    version: "4.0" },
+  { name: "Furina",             element: "Hydro",     rarity: 5, weapon: "Sword",      region: "Fontaine",    version: "4.2" },
+  { name: "Lynette",            element: "Anemo",     rarity: 4, weapon: "Sword",      region: "Fontaine",    version: "4.0" },
+  { name: "Lyney",              element: "Pyro",      rarity: 5, weapon: "Bow",        region: "Fontaine",    version: "4.0" },
+  { name: "Navia",              element: "Geo",       rarity: 5, weapon: "Claymore",   region: "Fontaine",    version: "4.3" },
+  { name: "Neuvillette",        element: "Hydro",     rarity: 5, weapon: "Catalyst",   region: "Fontaine",    version: "4.1" },
+  { name: "Sigewinne",          element: "Hydro",     rarity: 5, weapon: "Bow",        region: "Fontaine",    version: "4.7" },
+  { name: "Wriothesley",        element: "Cryo",      rarity: 5, weapon: "Catalyst",   region: "Fontaine",    version: "4.1" },
+  /* Natlan */
+  { name: "Chasca",             element: "Anemo",     rarity: 5, weapon: "Bow",        region: "Natlan",      version: "5.2" },
+  { name: "Citlali",            element: "Cryo",      rarity: 5, weapon: "Catalyst",   region: "Natlan",      version: "5.3" },
+  { name: "Iansan",             element: "Electro",   rarity: 4, weapon: "Polearm",    region: "Natlan",      version: "5.5" },
+  { name: "Ifa",                element: "Anemo",     rarity: 4, weapon: "Catalyst",   region: "Natlan",      version: "5.6" },
+  { name: "Kachina",            element: "Geo",       rarity: 4, weapon: "Polearm",    region: "Natlan",      version: "5.0" },
+  { name: "Kinich",             element: "Dendro",    rarity: 5, weapon: "Claymore",   region: "Natlan",      version: "5.0" },
+  { name: "Mavuika",            element: "Pyro",      rarity: 5, weapon: "Claymore",   region: "Natlan",      version: "5.3" },
+  { name: "Mualani",            element: "Hydro",     rarity: 5, weapon: "Catalyst",   region: "Natlan",      version: "5.0" },
+  { name: "Ororon",             element: "Electro",   rarity: 4, weapon: "Bow",        region: "Natlan",      version: "5.2" },
+  { name: "Varesa",             element: "Electro",   rarity: 5, weapon: "Catalyst",   region: "Natlan",      version: "5.5" },
+  { name: "Xilonen",            element: "Geo",       rarity: 5, weapon: "Sword",      region: "Natlan",      version: "5.1" },
+  /* Nod-Krai */
+  { name: "Aino",               element: "Hydro",     rarity: 4, weapon: "Claymore",   region: "Nod-Krai",    version: "Luna I" },
+  { name: "Columbina",          element: "Hydro",     rarity: 5, weapon: "Catalyst",   region: "Nod-Krai",    version: "Luna IV" },
+  { name: "Flins",              element: "Electro",   rarity: 5, weapon: "Polearm",    region: "Nod-Krai",    version: "Luna I" },
+  { name: "Illuga",             element: "Geo",       rarity: 4, weapon: "Polearm",    region: "Nod-Krai",    version: "Luna IV" },
+  { name: "Ineffa",             element: "Electro",   rarity: 5, weapon: "Polearm",    region: "Nod-Krai",    version: "5.8" },
+  { name: "Jahoda",             element: "Anemo",     rarity: 4, weapon: "Bow",        region: "Nod-Krai",    version: "Luna III" },
+  { name: "Lauma",              element: "Dendro",    rarity: 5, weapon: "Catalyst",   region: "Nod-Krai",    version: "Luna I" },
+  { name: "Linnea",             element: "Geo",       rarity: 5, weapon: "Bow",        region: "Nod-Krai",    version: "Luna VI" },
+  { name: "Nefer",              element: "Dendro",    rarity: 5, weapon: "Catalyst",   region: "Nod-Krai",    version: "Luna II" },
+  /* Snezhnaya */
+  { name: "Alyosha",            element: "Electro",   rarity: 4, weapon: "Polearm",    region: "Snezhnaya",   version: "7.0" },
+  { name: "Arlecchino",         element: "Pyro",      rarity: 5, weapon: "Polearm",    region: "Snezhnaya",   version: "4.6" },
+  { name: "Mitya",              element: "Electro",   rarity: 5, weapon: "Catalyst",   region: "Snezhnaya",   version: "7.2" },
+  { name: "Odette",             element: "Cryo",      rarity: 5, weapon: "Sword",      region: "Snezhnaya",   version: "7.0" },
+  { name: "Sandrone",           element: "Cryo",      rarity: 5, weapon: "Claymore",   region: "Snezhnaya",   version: "Luna VIII" },
+  { name: "Tartaglia",          element: "Hydro",     rarity: 5, weapon: "Bow",        region: "Snezhnaya",   version: "1.1" },
+  { name: "Valeriy",            element: "Electro",   rarity: 4, weapon: "Sword",      region: "Snezhnaya",   version: "7.2" },
+  { name: "Vesna",              element: "Anemo",     rarity: 5, weapon: "Sword",      region: "Snezhnaya",   version: "7.1" },
+  { name: "Vodyanitsa",         element: "Hydro",     rarity: 5, weapon: "Catalyst",   region: "Snezhnaya",   version: "7.1" },
+  /* Other */
+  { name: "Aloy",               element: "Cryo",      rarity: 5, weapon: "Bow",        region: "Other",       version: "2.1" },
+  { name: "Nicole",             element: "Pyro",      rarity: 5, weapon: "Catalyst",   region: "Other",       version: "Luna VII" },
+  { name: "Skirk",              element: "Cryo",      rarity: 5, weapon: "Sword",      region: "Other",       version: "5.7" },
+  { name: "Traveler",           element: "Adaptive",  rarity: 5, weapon: "Sword",      region: "Other",       version: "1.0", card: false },
+  { name: "Wonderland Manekin", element: "Adaptive",  rarity: 5, weapon: "Sword",      region: "Other",       version: "Luna II", card: false },
+  /* Snezhnaya */
+  { name: "Anastasya",          element: "Cryo",      rarity: 5, weapon: "?",          region: "Snezhnaya",   version: "7.3" },
+  { name: "Danica",             element: "Electro",   rarity: 5, weapon: "?",          region: "Snezhnaya",   version: "7.3" }
+];
+
+/* ---------------------------------------------------------------------------------------------
+ * BANNERS: limited Character Event banners, in order. `endsAt` is the exact end (server time,
+ * Asia = UTC+8); countdowns use it, and a banner drops off the target list once it has passed.
+ * A banner starts when the one before it ends. Dates and line-ups as of 18 Dec 2026.
+ * ------------------------------------------------------------------------------------------- */
+window.BANNERS = [
+  { label: "v7.2 Phase 2", endsAt: "2026-12-16T06:00:00+08:00", five: ["Linnea", "Zibai"] },
+  { label: "v7.3 Phase 1", endsAt: "2027-01-05T17:59:00+08:00", five: ["Anastasya", "Danica"] },
+  { label: "v7.3 Phase 2 (expected)", endsAt: "2027-01-26T14:59:00+08:00", five: ["Nicole", "Varka"] }
+];
+
+/* 5-stars that mean you LOST the 50/50 when they show up on the limited banner */
+window.STANDARD_FIVES = ["Diluc", "Jean", "Keqing", "Mona", "Qiqi", "Tighnari", "Dehya", "Yumemizuki Mizuki"];

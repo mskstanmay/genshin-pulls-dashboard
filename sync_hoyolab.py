@@ -19,7 +19,7 @@ import genshin
 ROOT = pathlib.Path(__file__).resolve().parent
 OUT = ROOT / "hoyolab.js"
 
-# HoYoLAB name -> name used in characters.js
+# HoYoLAB name -> name used in CHARACTERS (data.js)
 RENAME = {"Manekin": "Wonderland Manekin"}
 
 # Oculi: (stat key, display name, region, total). Totals are community counts for the
@@ -174,11 +174,11 @@ async def main():
     OUT.write_text("/* Written by sync_hoyolab.py from HoYoLAB's Battle Chronicle. Don't edit by hand. */\n"
                    "window.HOYOLAB = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n",
                    encoding="utf-8")
-    known = set(re.findall(r"^([^|\n/][^|\n]*)\|", (ROOT / "characters.js").read_text(encoding="utf-8"), re.M))
+    known = set(re.findall(r'\{ name: "([^"]+)"', (ROOT / "data.js").read_text(encoding="utf-8")))
     unknown = [c["name"] for c in out["characters"] if c["name"] not in known]
     print(f"Synced {len(out['characters'])} characters, AR {acc.level} -> {OUT.name}")
     if unknown:
-        print("Not in characters.js (add them):", ", ".join(unknown))
+        print("Not in CHARACTERS in data.js (add them):", ", ".join(unknown))
 
 
 if __name__ == "__main__":

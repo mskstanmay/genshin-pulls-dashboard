@@ -11,7 +11,9 @@ const ALL_BANNERS = window.BANNERS.map((b, i, all) => ({
 }));
 const banners = ALL_BANNERS.filter(b => Date.now() < b.end);
 const targets = new Set(banners.flatMap(b => b.five));
-const art = name => (window.IMAGES || {})[name] || {};
+/* portraits live at images/icon/<slug>.webp and images/card/<slug>.webp, e.g. "Hu Tao" -> hu-tao */
+const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const art = name => byName[name] ? { icon: `images/icon/${slug(name)}.webp`, ...(byName[name].card === false ? {} : { card: `images/card/${slug(name)}.webp` }) } : {};
 /* portrait if we have one, otherwise the first letter */
 const face = name => art(name).icon ? `<img src="${art(name).icon}" alt="" loading="lazy">` : esc(String(name)[0]);
 const fmt = n => Math.round(n).toLocaleString("en-US");
