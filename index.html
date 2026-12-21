@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#171a40">
 <title>Wishing Astrolabe · Genshin Pity Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7"><!-- bump v when style.css changes, so browsers fetch the new one -->
+<link rel="stylesheet" href="style.css?v=8"><!-- bump v when style.css changes, so browsers fetch the new one -->
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -20,7 +20,7 @@
   <div class="crest">✦</div>
   <h1>Wishing Astrolabe</h1>
   <p>Character Event Wish · your pity carries over between limited banners</p>
-  <div class="chips"><span class="chip" id="syncChip"></span><span class="chip" id="bannerChip"></span></div>
+  <div class="chips"><span class="chip" id="syncChip"></span><span class="chip" id="bannerChip"></span><span class="chip" id="hoyoChip"></span></div>
 </header>
 
 <nav id="sidenav" aria-label="Sections">
@@ -30,6 +30,8 @@
   <a href="#log" title="Log a Wish"><span>✚</span><b>Log a Wish</b></a>
   <a href="#history" title="Hall of Stars"><span>✧</span><b>Hall of Stars</b></a>
   <a href="#mine" title="My Characters"><span>♛</span><b>My Characters</b></a>
+  <a href="#world" title="Exploration"><span>◎</span><b>Exploration</b></a>
+  <a href="#endgame" title="Endgame"><span>⚔</span><b>Endgame</b></a>
   <a href="#guide" title="How Pity Works"><span>?</span><b>How Pity Works</b></a>
   <a href="#codexPanel" title="Codex"><span>❖</span><b>Codex</b></a>
 </nav>
@@ -197,6 +199,34 @@
       <button type="button" id="fromWishes" class="ghost">Add from my wish history</button>
     </form>
     <div class="roster" id="roster"></div>
+    <p class="fine">Synced characters show their weapon and talent levels (Normal Attack · Skill · Burst). Tap one to see the full build.</p>
+  </section>
+
+  <!-- EXPLORATION (HoYoLAB sync) -->
+  <section class="panel" id="world">
+    <h2>Exploration</h2>
+    <div class="tiles four">
+      <div class="tile"><b id="wAR">–</b><span>Adventure Rank</span></div>
+      <div class="tile"><b id="wOculi">–</b><span>oculi found</span></div>
+      <div class="tile"><b id="wAch">–</b><span>achievements</span></div>
+      <div class="tile"><b id="wDays">–</b><span>days active</span></div>
+    </div>
+    <h3>Oculi</h3>
+    <div class="pbars" id="oculi"></div>
+    <p class="fine">Totals are community counts for the current version (HoYoverse doesn't publish them). The Cryoculus total may grow as more of Snezhnaya opens.</p>
+    <h3>Region exploration</h3>
+    <div class="pbars" id="explore"></div>
+  </section>
+
+  <!-- ENDGAME (HoYoLAB sync) -->
+  <section class="panel" id="endgame">
+    <h2>Endgame</h2>
+    <div class="eg-grid">
+      <div class="eg" id="abyssCard"></div>
+      <div class="eg" id="theaterCard"></div>
+      <div class="eg eg-wide" id="stygianCard"></div>
+    </div>
+    <p class="fine">From your last HoYoLAB sync. Ask Claude to “sync HoYoLAB” to refresh.</p>
   </section>
 
   <!-- PITY GUIDE -->
@@ -233,6 +263,7 @@
     <p>Fan-made tracker. Not affiliated with HoYoverse. Roster as of v7.2, with announced v7.3 characters.</p>
   </footer>
 </main>
+<dialog id="buildDlg" aria-label="Character build"><button type="button" id="buildClose" class="ghost" aria-label="Close">×</button><div id="buildBody"></div></dialog>
 <div id="tip" role="tooltip" hidden></div>
 <div id="toast" role="status"></div>
 
@@ -243,9 +274,9 @@
   if (!files.length) return;
   const s = document.createElement("script");
   s.src = files[0] + "?t=" + Date.now();
-  s.onload = () => load(files.slice(1));
+  s.onload = s.onerror = () => load(files.slice(1));
   document.body.append(s);
-})(["characters.js", "images.js", "data.js", "app.js"]);
+})(["characters.js", "images.js", "data.js", "hoyolab.js", "app.js"]);
 </script>
 </body>
 </html>

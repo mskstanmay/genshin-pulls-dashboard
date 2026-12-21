@@ -332,6 +332,8 @@ function render() {
   $("syncChip").textContent = L.syncedAt ? `📸 Last screenshot sync: ${new Date(L.syncedAt).toLocaleDateString()}` : "📸 No screenshots synced yet";
   $("undo").disabled = !liveManual().length;
   renderRoster();
+  renderWorld();
+  renderEndgame();
   renderCodex();
 }
 
@@ -419,8 +421,14 @@ setInterval(() => document.querySelectorAll("[data-t]").forEach(e => { e.textCon
 
 /* ---------- my characters ---------- */
 /* screenshot data and edits made here are merged; whichever is newer wins, per character */
+const H = window.HOYOLAB || null;
+const hoyo = Object.fromEntries((H ? H.characters : []).map(c => [c.name, c]));
 function myRoster() {
   const all = { ...(L.roster || {}) };
+  /* a HoYoLAB sync is the full account, so it replaces older screenshot entries */
+  for (const c of H ? H.characters : []) {
+    if (!all[c.name] || Date.parse(H.syncedAt) >= Date.parse(all[c.name].at)) all[c.name] = { level: c.level, cons: c.cons, at: H.syncedAt };
+  }
   for (const [name, mine] of Object.entries(S.owned)) {
     if (!all[name] || Date.parse(mine.at) > Date.parse(all[name].at)) all[name] = mine;
   }
@@ -442,6 +450,8 @@ function renderRoster() {
   $("roster").innerHTML = mine.map(c => `<div class="own r${c.rarity}" style="--c:var(--${c.element})" data-name="${esc(c.name)}">
     <button type="button" class="remove" aria-label="Remove ${esc(c.name)}">×</button>
     <span class="orb">${face(c.name)}</span><b>${esc(c.name)}</b><span class="stars">${"★".repeat(c.rarity)}</span>
+    ${hoyo[c.name] ? `<button type="button" class="build" data-build title="Weapon, artifacts and talents">
+      <img src="${esc(hoyo[c.name].weapon.icon)}" alt="" loading="lazy"><span>${hoyo[c.name].talents.map(t => t.level).join(" · ")}</span></button>` : ""}
     <label>Lv <input type="number" min="1" max="100" value="${c.level}" aria-label="${esc(c.name)} level"></label>
     <div class="cons"><span>C${c.cons}</span>${[1, 2, 3, 4, 5, 6].map(i => `<button type="button" data-c="${i}" class="${i <= c.cons ? "on" : ""}" aria-label="${esc(c.name)} constellation ${i}" aria-pressed="${i <= c.cons}"></button>`).join("")}</div>
   </div>`).join("") || `<p class="empty">No characters added yet. Add them above, or send Claude screenshots of your character screen.</p>`;
@@ -464,6 +474,7 @@ $("roster").onclick = e => {
   const card = e.target.closest(".own"), btn = e.target.closest("button");
   if (!card || !btn) return;
   const name = card.dataset.name;
+  if (btn.hasAttribute("data-build")) return showBuild(name);
   if (btn.classList.contains("remove")) {
     if (!confirm(`Remove ${name} from your characters?`)) return;
     setOwned(name, { removed: true });
@@ -478,6 +489,91 @@ $("roster").onchange = e => {
   setOwned(card.dataset.name, { level: clamp(e.target.value, 1, 100) });
   render();
 };
+
+/* ---------- builds (HoYoLAB sync) ---------- */
+const TALENT_LABELS = ["Normal Attack", "Elemental Skill", "Elemental Burst"];
+const statRow = s => `<div><span>${esc(s.name)}</span><b>${esc(s.value)}</b></div>`;
+function showBuild(name) {
+  const c = hoyo[name]; if (!c) return;
+  const w = c.weapon;
+  $("buildBody").innerHTML = `<div class="bd-head" style="--c:var(--${c.element})">
+      <span class="orb">${face(name)}</span>
+      <div><h2>${esc(name)}</h2><p>${"★".repeat(c.rarity)} · Lv ${c.level} · C${c.cons} · Friendship ${c.friendship}</p></div>
+    </div>
+    <div class="bd-grid">
+      <div><h3>Talents</h3><div class="talents">${c.talents.map((t, i) => `<div title="${esc(t.name)}"><b>${t.level}</b><span>${TALENT_LABELS[i] || esc(t.name)}</span></div>`).join("")}</div>
+        <h3>Weapon</h3><div class="weapon r${w.rarity}"><img src="${esc(w.icon)}" alt="">
+          <div><b>${esc(w.name)}</b><span>${"★".repeat(w.rarity)} · Lv ${w.level} · R${w.refinement}</span>
+          <span>${esc(w.main.name)} ${esc(w.main.value)}${w.sub ? ` · ${esc(w.sub.name)} ${esc(w.sub.value)}` : ""}</span></div></div>
+        ${c.sets.length ? `<h3>Set bonuses</h3>${c.sets.map(s => `<div class="setb"><b>${esc(s.name)} (${s.count})</b>${s.bonuses.map(b => `<p>${esc(b)}</p>`).join("")}</div>`).join("")}` : ""}
+      </div>
+      <div><h3>Stats</h3><div class="bd-stats">${c.stats.map(statRow).join("")}</div></div>
+    </div>
+    <h3>Artifacts</h3>
+    <div class="arts">${c.artifacts.length ? c.artifacts.map(a => `<div class="art r${a.rarity}">
+      <div class="art-top"><img src="${esc(a.icon)}" alt="" loading="lazy"><div><small>${esc(a.slot)} · +${a.level}</small><b>${esc(a.main.name)} ${esc(a.main.value)}</b></div></div>
+      <small class="art-set">${esc(a.set)}</small>
+      <ul>${a.subs.map(s => `<li><span>${esc(s.name)}</span><b>${esc(s.value)}</b><i title="${s.rolls + 1} roll(s)">${"•".repeat(s.rolls + 1)}</i></li>`).join("")}</ul>
+    </div>`).join("") : `<p class="fine">No artifacts equipped.</p>`}</div>`;
+  $("buildDlg").showModal();
+}
+$("buildClose").onclick = () => $("buildDlg").close();
+$("buildDlg").onclick = e => { if (e.target === $("buildDlg")) $("buildDlg").close(); };
+
+const pctBar = (label, sub, value, max, extra = "") => {
+  const p = max ? Math.min(100, value / max * 100) : 0;
+  return `<div class="pbar${p >= 100 ? " full" : ""}"><div class="pb-label"><b>${label}</b><small>${sub}</small></div>
+    <div class="pb-track"><i style="width:${p}%"></i></div><span class="pb-num">${extra || `${value} / ${max}`}</span></div>`;
+};
+function renderWorld() {
+  if (!H) { $("world").hidden = true; return; }
+  const found = H.oculi.reduce((a, o) => a + o.found, 0), total = H.oculi.reduce((a, o) => a + o.total, 0);
+  $("wOculi").textContent = `${found} / ${total}`;
+  $("wAR").textContent = H.account.ar;
+  $("wDays").textContent = fmt(H.account.days);
+  $("wAch").textContent = fmt(H.account.achievements);
+  $("oculi").innerHTML = H.oculi.map(o => pctBar(o.name, o.region, o.found, o.total)).join("");
+  $("explore").innerHTML = H.regions.map(r => pctBar(esc(r.name), r.areas.length ? `${r.areas.length} areas` : "", r.explored, 100, `${r.explored.toFixed(1)}%`)).join("");
+}
+
+const STYGIAN_LEVELS = ["", "Normal", "Advanced", "Hard", "Perilous", "Fearless", "Dire"];
+const span = (start, end) => `${dateText(Date.parse(start))} – ${dateText(Date.parse(end))}`;
+function seasonState(start, end) {
+  const now = Date.now(), s = Date.parse(start), e = Date.parse(end);
+  return now < s ? `opens in ${countdown(s)}` : now < e ? `ends in ${countdown(e)}` : "ended";
+}
+function renderEndgame() {
+  if (!H) { $("endgame").hidden = true; return; }
+  const a = H.abyss, t = H.theater, sty = H.stygian || [];
+  $("abyssCard").innerHTML = a ? `<div class="eg-head"><div><b>Spiral Abyss</b><small>${span(a.start, a.end)} · ${seasonState(a.start, a.end)}</small></div>
+      <div class="eg-big">${a.stars}<small>/ 36 ★</small></div></div>
+      <p class="eg-line">Deepest: <b>Floor ${esc(a.maxFloor || "–")}</b> · ${a.wins}/${a.battles} battles won</p>
+      ${[9, 10, 11, 12].map(n => {
+        const f = a.floors.find(f => f.floor === n);
+        return `<div class="floor"><span>Floor ${n}</span><div class="chambers">${[0, 1, 2].map(i => {
+          const st = f ? f.chambers[i] || 0 : 0;
+          return `<i class="${f && f.chambers[i] !== undefined ? "" : "none"}">${"★".repeat(st)}${"☆".repeat(3 - st)}</i>`;
+        }).join("")}</div><b>${f ? f.stars : 0}/9</b></div>`;
+      }).join("")}` : `<p class="fine">No Spiral Abyss data.</p>`;
+
+  const maxActs = t && t.mode ? THEATER_MODES[t.mode] : 0;
+  $("theaterCard").innerHTML = t ? `<div class="eg-head"><div><b>Imaginarium Theater</b><small>${span(t.start, t.end)} · ${seasonState(t.start, t.end)}</small></div>
+      <div class="eg-big">${t.played ? t.acts : 0}<small>/ ${maxActs || "–"} acts</small></div></div>
+      ${t.played ? `<p class="eg-line">Mode: <b>${esc(t.mode)}</b> · ${t.medals} medals · ${fmt(t.flowers)} Fantasia Flowers used${t.mode === "Lunar" ? ` · ${t.arcana} Arcana cleared` : ""}</p>
+      ${pctBar("Acts cleared", esc(t.mode), t.acts, maxActs)}
+      <div class="stellas">${t.stellas.map((s, i) => `<i class="${s ? "on" : ""}" title="Star challenge ${i + 1}">✦</i>`).join("")}</div>`
+      : `<p class="eg-line">Not attempted this season yet.</p>`}` : `<p class="fine">Imaginarium Theater isn't unlocked.</p>`;
+
+  const record = r => r ? `<b>${STYGIAN_LEVELS[r.difficulty] || "Level " + r.difficulty}</b> in ${r.seconds}s` : "not cleared";
+  $("stygianCard").innerHTML = sty.length ? `<div class="eg-head"><b>Stygian Onslaught</b></div>` + sty.map((s, i) => `<div class="sty${i ? " past" : ""}">
+      <div class="eg-head"><div><b>${esc(s.name)}</b><small>${span(s.start, s.end)} · ${seasonState(s.start, s.end)}</small></div>
+        ${i ? `<span class="tag">previous</span>` : `<span class="tag now">current</span>`}</div>
+      <p class="eg-line">Solo: ${record(s.solo)} · Co-op: ${record(s.coop)}</p>
+      ${[s.solo, s.coop].filter(Boolean).flatMap(r => r.fights).map(f => `<p class="fight"><span>${esc(f.name)}</span> ${f.seconds}s · ${f.team.map(esc).join(", ")}</p>`).join("")}
+    </div>`).join("") : `<p class="fine">No Stygian Onslaught data.</p>`;
+
+  $("hoyoChip").textContent = `HoYoLAB synced ${new Date(H.syncedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`;
+}
 
 /* ---------- codex ---------- */
 const filt = { element: "", rarity: "", region: "", q: "" };

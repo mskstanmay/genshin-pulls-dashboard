@@ -17,5 +17,8 @@ Add or update the character in `roster` in `data.js`: `"Name": { level, cons, at
 
 New characters go in `characters.js` (portraits are mapped by name in `images.js`, files in `images/`). Banner line-ups and exact end times are `BANNERS` in `characters.js`; the target list, countdowns, forecasts and header chip all come from it. The user plays on the Asia server (UTC+8), so wish timestamps are server time.
 
+## HoYoLAB sync (characters, builds, exploration, endgame)
+When the user asks to sync HoYoLAB / their characters / Abyss etc., run `python sync_hoyolab.py` (needs `pip install genshin`). It reads `ltuid_v2` and `ltoken_v2` from `.env` (git-ignored; never print or commit it) and rewrites `hoyolab.js`. That gives the full roster (level, cons, weapon, artifacts, talents, stats), oculi and region exploration, and Spiral Abyss / Imaginarium Theater / Stygian Onslaught. It overrides `roster` in `data.js` for every synced character (page edits made after the sync still win). If the script lists names missing from `characters.js`, add them (HoYoLAB name differences go in `RENAME`). Oculus totals are hard-coded in `OCULI`; update them when a patch adds more. If the cookies have expired, ask the user to copy fresh ones from hoyolab.com into `.env`.
+
 ## Publishing
 The site is hosted on GitHub Pages from the `main` branch. After any change (screenshot syncs included), commit and push so the live site updates. When `style.css` changes, bump the `?v=` number on its link in `index.html` so browsers don't keep the old stylesheet (scripts are fetched fresh automatically).
