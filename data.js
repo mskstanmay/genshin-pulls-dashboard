@@ -235,7 +235,7 @@ window.LEDGER = {
  * plus the announced v7.3 characters). Portraits are found by name: images/icon/<name>.webp and
  * images/card/<name>.webp, lower-case with dashes (e.g. "Hu Tao" -> hu-tao.webp).
  * Add upcoming: true to a character that's announced but not released yet.
- * card: false = no card art, icon only.
+ * card: false = no card art, icon only. art: false = no portraits yet, the first letter is shown.
  * ------------------------------------------------------------------------------------------- */
 window.CHARACTERS = [
   /* Mondstadt */
@@ -286,6 +286,8 @@ window.CHARACTERS = [
   { name: "Yun Jin",            element: "Geo",       rarity: 4, weapon: "Polearm",    region: "Liyue",       version: "2.4" },
   { name: "Zhongli",            element: "Geo",       rarity: 5, weapon: "Polearm",    region: "Liyue",       version: "1.1" },
   { name: "Zibai",              element: "Geo",       rarity: 5, weapon: "Sword",      region: "Liyue",       version: "Luna IV" },
+  /* revealed by HoYoverse on 21 Dec 2026 (name, Hydro, Liyue only): rarity, weapon and version not confirmed yet */
+  { name: "Pingmo",             element: "Hydro",     rarity: 5, weapon: "?",          region: "Liyue",       version: "?", upcoming: true, art: false },
   /* Inazuma */
   { name: "Arataki Itto",       element: "Geo",       rarity: 5, weapon: "Claymore",   region: "Inazuma",     version: "2.3" },
   { name: "Chiori",             element: "Geo",       rarity: 5, weapon: "Sword",      region: "Inazuma",     version: "4.5" },
@@ -372,8 +374,8 @@ window.CHARACTERS = [
   { name: "Traveler",           element: "Adaptive",  rarity: 5, weapon: "Sword",      region: "Other",       version: "1.0", card: false },
   { name: "Wonderland Manekin", element: "Adaptive",  rarity: 5, weapon: "Sword",      region: "Other",       version: "Luna II", card: false },
   /* Snezhnaya */
-  { name: "Anastasya",          element: "Cryo",      rarity: 5, weapon: "?",          region: "Snezhnaya",   version: "7.3" },
-  { name: "Danica",             element: "Electro",   rarity: 5, weapon: "?",          region: "Snezhnaya",   version: "7.3" }
+  { name: "Anastasya",          element: "Cryo",      rarity: 5, weapon: "Bow",        region: "Snezhnaya",   version: "7.3" },
+  { name: "Danica",             element: "Electro",   rarity: 5, weapon: "Claymore",   region: "Snezhnaya",   version: "7.3" }
 ];
 
 /* ---------------------------------------------------------------------------------------------
