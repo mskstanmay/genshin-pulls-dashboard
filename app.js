@@ -21,7 +21,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 
 /* ---------- saved state ---------- */
 const INCOME = { commissions: 60, self: 0, welkin: false, abyss: { 9: 9, 10: 9, 11: 0, 12: 0 }, theater: { mode: "Easy", acts: 3, arcana: 0 }, shop: 5 };
-const defaults = { manual: [], primogems: 0, fates: 0, resourcesAt: null, target: "", owned: {}, income: INCOME, claimed: {}, plan: {}, extras: [], affix: {} };
+const defaults = { manual: [], wmanual: [], banner: "character", primogems: 0, fates: 0, resourcesAt: null, target: "", owned: {}, income: INCOME, claimed: {}, plan: {}, extras: [], affix: {} };
 let S = { ...defaults };
 try { S = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { console.warn("Saved data unreadable", e); }
 S.income = { ...INCOME, ...S.income };
@@ -68,6 +68,39 @@ function compute() {
     for (let i = 0; i < e.count; i++) pull({ rarity: e.rarity, time: e.at }, "manual");
   });
   return { pity, pity4, guaranteed, history, fives };
+}
+
+/* ---------- weapon banner (Epitomized Invocation) ----------
+ * community-measured: 0.7% base, soft pity from about pull 63 (+7 points a pull), hard pity 80.
+ * fate: Fate Points (0 or 1). A 5★ that isn't the Epitomized Path weapon sets it to 1, making the next 5★ that weapon. */
+const W_HARD = 80, W_SOFT = 63;
+const wRate = n => n >= W_HARD ? 1 : n >= W_SOFT ? Math.min(1, 0.007 + 0.07 * (n - W_SOFT + 1)) : 0.007;
+const WL = L.weapon || { syncedAt: null, baseline: { pity: 0, pity4: 0, fate: 0 }, pulls: [] };
+const liveWManual = () => S.wmanual.filter(e => !WL.syncedAt || Date.parse(e.at) > Date.parse(WL.syncedAt));
+function computeW() {
+  let { pity, pity4, fate } = WL.baseline;
+  const history = [], fives = [];
+  const pull = (p, source) => {
+    pity++; pity4++;
+    const item = { ...p, source };
+    if (p.rarity === 5) {
+      item.atPity = pity; item.hadFate = fate;
+      fives.push(item); pity = 0; fate = p.chosen ? 0 : 1;
+    } else if (p.rarity === 4) pity4 = 0;
+    history.push(item);
+  };
+  WL.pulls.forEach(p => pull(p, "screenshot"));
+  liveWManual().forEach(e => {
+    if (e.kind === "set") { ({ pity, pity4, fate } = e); return; }
+    if (e.kind === "five") {
+      for (let i = pity; i < e.pity - 1; i++) pull({ rarity: 3, time: e.at }, "manual");
+      pull({ rarity: 5, name: e.name, chosen: e.chosen, time: e.at }, "manual");
+      return;
+    }
+    for (let i = 0; i < e.count; i++) pull({ rarity: e.rarity, time: e.at }, "manual");
+  });
+  const partial = !!WL.baseline.partial && !fives.length && !liveWManual().some(e => e.kind === "set");
+  return { pity, pity4, fate, history, fives, partial };
 }
 
 /* cumulative chance of the featured character after k pulls */
@@ -158,28 +191,27 @@ function countdown(t) {
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
 }
 
-/* ---------- dial ---------- */
-const R = 158, C = 2 * Math.PI * R;
-function buildDial() {
-  let ticks = "";
-  for (let i = 0; i < 90; i++) {
-    const a = i * 4 * Math.PI / 180 - Math.PI / 2, major = i % 10 === 0;
-    const r1 = 176, r2 = major ? 190 : 183;
-    ticks += `<line x1="${200 + r1 * Math.cos(a)}" y1="${200 + r1 * Math.sin(a)}" x2="${200 + r2 * Math.cos(a)}" y2="${200 + r2 * Math.sin(a)}" stroke="${i >= SOFT - 1 ? "#ff9ecb" : "#8d8fc4"}" stroke-width="${major ? 2.5 : 1}"/>`;
+/* ---------- pity strip: one slot per pull since the last 5★, coloured by rarity ---------- */
+let stripIntro = true;
+function renderStrip({ pity, history, hard, soft }) {
+  const last = history.map(p => p.rarity).lastIndexOf(5);
+  const since = pity ? history.slice(last + 1).slice(-pity) : [];
+  const unknown = Math.max(0, pity - since.length);       /* pulls from before the stored history */
+  let cells = "";
+  for (let i = 0; i < hard; i++) {
+    const p = i >= unknown && i < pity ? since[i - unknown] : null;
+    const cls = i < unknown ? "unk" : p ? "r" + p.rarity : i === pity ? "next" : "";
+    const title = i < unknown ? `Pull ${i + 1}: before your stored history` : p ? `Pull ${i + 1}: ${p.name || "3★ item"}` : i === pity ? `Pull ${i + 1}: your next pull` : `Pull ${i + 1}`;
+    cells += `<i class="${cls}${i >= soft - 1 ? " soft" : ""}" style="--i:${i}" title="${esc(title)}"></i>`;
   }
-  const softLen = C * (HARD - SOFT + 1) / HARD;
-  $("dial").innerHTML = `
-    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset="1" stop-color="#d69b3a"/></linearGradient></defs>
-    <circle cx="200" cy="200" r="${R}" fill="rgba(9,11,32,.6)" stroke="rgba(233,200,119,.18)" stroke-width="18"/>
-    <circle cx="200" cy="200" r="${R}" fill="none" stroke="rgba(255,120,180,.35)" stroke-width="18" stroke-dasharray="${softLen} ${C}" stroke-dashoffset="${-(C - softLen)}" transform="rotate(-90 200 200)"/>
-    <circle class="arc" id="arc" cx="200" cy="200" r="${R}" fill="none" stroke="url(#g)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" transform="rotate(-90 200 200)"/>
-    ${ticks}
-    <g class="spin" fill="none" stroke="rgba(233,200,119,.3)">
-      <circle cx="200" cy="200" r="132" stroke-dasharray="2 8"/>
-      <rect x="112" y="112" width="176" height="176"/>
-      <rect x="112" y="112" width="176" height="176" transform="rotate(45 200 200)"/>
-    </g>
-    <circle cx="200" cy="200" r="110" fill="rgba(11,13,38,.88)" stroke="rgba(233,200,119,.45)"/>`;
+  const el = $("strip");
+  el.style.setProperty("--n", hard);
+  el.classList.toggle("intro", stripIntro); stripIntro = false;
+  el.innerHTML = cells;
+  $("legendUnk").hidden = !unknown;
+  el.setAttribute("aria-label", `Pity ${pity} of ${hard}. Soft pity starts at pull ${soft}.`);
+  $("scale").style.setProperty("--n", hard);
+  $("scale").innerHTML = `<span>1</span><span class="s-soft" style="grid-column:${soft} / span ${hard - soft}">${soft} soft pity</span><span style="grid-column:${hard}">${hard}</span>`;
 }
 
 /* ---------- charts ---------- */
@@ -192,19 +224,19 @@ function lineChart(el, values, { first, label, markers = [], done = 0 }) {
   const y = v => m.t + (1 - v) * (H - m.t - m.b);
   const path = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("");
   let grid = "";
-  [0, .25, .5, .75, 1].forEach(v => grid += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(170,176,212,.18)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`);
+  [0, .25, .5, .75, 1].forEach(v => grid += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`);
   const step = (n > 120 ? 30 : n > 50 ? 15 : n > 20 ? 5 : 1) * (W < 600 ? 2 : 1);
   for (let k = Math.ceil(first / step) * step; k <= last; k += step) grid += `<text x="${x(k - first)}" y="${H - 10}" text-anchor="middle">${k}</text>`;
   const marks = markers.filter(k => k.at >= first && k.at <= last).map(k => {
     const i = k.at - first, px = x(i), anchor = px > W * .75 ? "end" : px < W * .2 ? "start" : "middle";
-    return `<line x1="${px}" x2="${px}" y1="${m.t}" y2="${H - m.b}" stroke="#e9c877" stroke-dasharray="4 4"/><circle cx="${px}" cy="${y(values[i])}" r="6" fill="#e9c877" stroke="#171a40" stroke-width="2"/><text class="hl" x="${px}" y="13" text-anchor="${anchor}">${esc(k.text)}</text>`;
+    return `<line x1="${px}" x2="${px}" y1="${m.t}" y2="${H - m.b}" class="mk"/><circle class="mkd" cx="${px}" cy="${y(values[i])}" r="6"/><text class="hl" x="${px}" y="13" text-anchor="${anchor}">${esc(k.text)}</text>`;
   }).join("");
   /* shaded block for pulls already made */
-  const past = done ? `<rect x="${m.l}" y="${m.t}" width="${x(done - first) - m.l}" height="${H - m.t - m.b}" fill="rgba(233,200,119,.16)"/><text class="hl" x="${(m.l + x(done - first)) / 2}" y="${m.t + (H - m.t - m.b) / 2}" text-anchor="middle">${done > 20 ? done + " pulls done" : ""}</text>` : "";
+  const past = done ? `<rect x="${m.l}" y="${m.t}" width="${x(done - first) - m.l}" height="${H - m.t - m.b}" class="past"/><text class="hl" x="${(m.l + x(done - first)) / 2}" y="${m.t + (H - m.t - m.b) / 2}" text-anchor="middle">${done > 20 ? done + " pulls done" : ""}</text>` : "";
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label(last, values[n - 1]))}">${grid}${past}
-    <path d="${path}L${x(n - 1)} ${y(0)}L${x(0)} ${y(0)}Z" fill="rgba(185,156,240,.18)"/>
-    <path d="${path}" fill="none" stroke="#b99cf0" stroke-width="2.5"/>${marks}
-    <line class="cross" y1="${m.t}" y2="${H - m.b}" stroke="#fff" opacity="0"/></svg>`;
+    <path class="area" d="${path}L${x(n - 1)} ${y(0)}L${x(0)} ${y(0)}Z"/>
+    <path class="line" d="${path}"/>${marks}
+    <line class="cross" y1="${m.t}" y2="${H - m.b}" opacity="0"/></svg>`;
   const svg = el.firstElementChild, cross = svg.querySelector(".cross");
   svg.onpointerdown = svg.onpointermove = ev => {
     const box = svg.getBoundingClientRect();
@@ -222,29 +254,61 @@ function hideTip() { tip.hidden = true; document.querySelectorAll(".chart .cross
 document.addEventListener("pointerdown", e => { if (!e.target.closest(".chart svg")) hideTip(); });
 const pct = v => v >= .9995 ? "100%" : (v * 100).toFixed(v < .1 ? 1 : 0) + "%";
 
+/* ---------- hero: the pity of whichever banner is picked ---------- */
+function renderHero(h) {
+  document.querySelectorAll("#heroTabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.banner === S.banner));
+  renderStrip(h);
+  $("pityNum").textContent = h.pity + (h.partial ? "+" : "");
+  $("zone").textContent = h.pity >= h.soft - 1 ? "You're in soft pity: each pull is far likelier to be a 5★." : "";
+  $("toHard").textContent = h.hard - h.pity;
+  $("toSoft").textContent = h.pity >= h.soft - 1 ? "Now" : h.soft - h.pity;
+  $("nextRate").textContent = pct(h.rate(h.pity + 1));
+  $("to4").textContent = Math.max(1, 10 - h.pity4);
+  $("guarantee").className = "status" + (h.sure ? " sure" : "");
+  $("guarantee").innerHTML = h.status;
+  $("banked").innerHTML = `You have <b>${fmt(h.pity * COST)}</b> primogems' worth of pulls banked toward your next 5★${S.banner === "weapon" ? " weapon" : ""}. They stay when the banner changes.`;
+}
+$("heroTabs").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.banner = b.dataset.banner; save(); render();
+};
+
+/* ---------- weapon banner section ---------- */
+function renderWeapon(w) {
+  $("wTotal").textContent = w.history.length;
+  $("wFives").textContent = w.fives.length;
+  $("wAvg").textContent = w.fives.length ? Math.round(w.fives.reduce((a, f) => a + f.atPity, 0) / w.fives.length) : "–";
+  $("wChosen").textContent = w.fives.length ? `${w.fives.filter(f => f.chosen).length}/${w.fives.length}` : "–";
+  $("wFiveList").innerHTML = w.fives.length
+    ? [...w.fives].reverse().map(f => `<div class="five"><b>${esc(f.name)}</b><div class="track"><i style="width:${f.atPity / W_HARD * 100}%"></i></div><span>pity ${f.atPity}, ${f.chosen ? (f.hadFate ? "Fate Point" : "chosen weapon") : "not the chosen one"}</span></div>`).join("")
+    : `<p class="empty">No 5★ weapon recorded yet. Log pulls above, or send Claude a Weapon Event Wish screenshot.</p>`;
+  $("wRows").innerHTML = w.history.length
+    ? [...w.history].reverse().map(p => `<tr class="r${p.rarity}"><td>${esc(p.source === "manual" ? new Date(p.time).toLocaleString() : p.time || "")}</td><td>${esc(p.name || (p.rarity === 3 ? "3★ item" : p.rarity + "★"))}</td><td>${"★".repeat(p.rarity)}</td><td>${p.source}</td></tr>`).join("")
+    : `<tr><td colspan="4">Nothing logged yet.</td></tr>`;
+  $("wNames").innerHTML = [...new Set(w.fives.map(f => f.name))].map(n => `<option value="${esc(n)}">`).join("");
+  $("wUndo").disabled = !liveWManual().length;
+  $("wFivePity").min = w.pity + 1;
+}
+
 /* ---------- render ---------- */
 function render() {
   const st = compute();
   const { pity, pity4, guaranteed, history, fives } = st;
 
-  $("pityNum").textContent = pity;
-  $("arc").style.strokeDashoffset = C * (1 - Math.min(pity, HARD) / HARD);
-  $("arc").style.opacity = pity ? 1 : 0;
-  $("dial").setAttribute("aria-label", `Pity ${pity} of 90`);
-  $("zone").textContent = pity >= SOFT - 1 ? "🔥 Soft pity: any pull now!" : pity >= 55 ? "Soft pity is near" : "Building up";
   /* until older history or a manual pity is entered, the count is only a lower bound */
   const partial = L.baseline.partial && !fives.length && !liveManual().some(e => e.kind === "set");
-  if (partial) $("pityNum").textContent = pity + "+";
-  $("toHard").textContent = HARD - pity;
-  $("toSoft").textContent = pity >= SOFT - 1 ? "Now" : SOFT - pity;
-  $("nextRate").textContent = pct(rate(pity + 1));
-  $("to4").textContent = Math.max(1, 10 - pity4);
-  $("invested").textContent = fmt(pity * COST);
-  $("guarantee").className = "status" + (guaranteed ? " sure" : "");
-  $("guarantee").innerHTML = guaranteed
-    ? "<b>★ Featured character GUARANTEED</b>Your next 5★ will be the banner character."
-    : partial ? "<b>⚠ Older history needed</b>Your pity is at least this high. 50/50 or guaranteed depends on your last 5★, so odds here assume 50/50."
-    : "<b>⚖ You're on the 50/50</b>Your next 5★ is the banner character about 55% of the time. If not, the one after is guaranteed.";
+  const w = computeW();
+  renderHero(S.banner === "weapon"
+    ? { ...w, hard: W_HARD, soft: W_SOFT, rate: wRate, sure: w.fate === 1,
+        status: w.fate ? "<b>Your next 5★ is your chosen weapon</b>You have a Fate Point, so the next 5★ is the weapon you set with Epitomized Path."
+          : w.partial && !w.history.length ? "<b>Weapon pity not set yet</b>Send Claude a Weapon Event Wish screenshot, or set it under <a href=\"#weaponPanel\">Weapon banner</a>."
+          : w.partial ? "<b>Older weapon history needed</b>Your weapon pity is at least this high. Whether you hold a Fate Point depends on your last 5★ weapon."
+          : `<b>No Fate Point yet</b>The next 5★ is one of the two featured weapons 75% of the time, so your chosen one about 37.5%. Miss it and the one after is guaranteed: at most ${W_HARD - w.pity + W_HARD} pulls.` }
+    : { ...st, partial, hard: HARD, soft: SOFT, rate, sure: guaranteed,
+        status: guaranteed ? "<b>Featured character guaranteed</b>You lost your last 50/50, so your next 5★ will be the banner character."
+          : partial ? "<b>Older history needed</b>Your pity is at least this high. 50/50 or guaranteed depends on your last 5★, so odds here assume 50/50."
+          : "<b>You're on the 50/50</b>Your next 5★ is the banner character about 55% of the time. If not, the one after is guaranteed." });
+  renderWeapon(w);
 
   /* treasury */
   if (document.activeElement !== $("primos")) $("primos").value = S.primogems;
@@ -260,8 +324,8 @@ function render() {
   const portrait = t && art(t.name).card;
   card.classList.toggle("has-art", !!portrait);
   card.innerHTML = t
-    ? `${portrait ? `<img class="portrait" src="${portrait}" alt="${esc(t.name)}">` : `<div class="sigil"><i>${face(t.name)}</i></div>`}<div class="stars">★★★★★</div><h4>${esc(t.name)}</h4><div class="meta">${esc(t.element)}${t.weapon !== "?" ? " · " + esc(t.weapon) : ""} · ${esc(t.region)}${t.upcoming ? "<br>Arriving in v7.3" : ""}</div>`
-    : `<div class="sigil"><i>?</i></div><h4>Choose your star</h4><div class="meta">Pick a current or upcoming banner character.</div>`;
+    ? `${portrait ? `<img class="portrait" src="${portrait}" alt="${esc(t.name)}">` : `<div class="sigil"><i>${face(t.name)}</i></div>`}<div class="stars">★★★★★</div><h4>${esc(t.name)}</h4><div class="meta">${esc(t.element)}${t.weapon !== "?" ? " · " + esc(t.weapon) : ""} · ${esc(t.region)}${t.upcoming ? `<br>Arriving in ${/^\d/.test(t.version) ? "v" + t.version : "a later version"}` : ""}</div>`
+    : `<div class="sigil"><i>?</i></div><h4>Choose a character</h4><div class="meta">Pick a current or upcoming banner character.</div>`;
 
   const curve = featuredCurve(pity, guaranteed);
   const need = q => curve.findIndex(v => v >= q);
@@ -331,7 +395,7 @@ function render() {
   renderPlanner(st, curve);
   $("incomeHint").innerHTML = `“Saved up by” uses your income of about <b>${fmt(avgDaily())}</b> primogems a day. <a href="#planner">Change it</a>`;
 
-  $("syncChip").textContent = L.syncedAt ? `📸 Last screenshot sync: ${new Date(L.syncedAt).toLocaleDateString()}` : "📸 No screenshots synced yet";
+  $("syncChip").textContent = L.syncedAt ? `Wish screenshots synced ${new Date(L.syncedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "No wish screenshots synced yet";
   $("undo").disabled = !liveManual().length;
   renderRoster();
   renderWorld();
@@ -399,7 +463,7 @@ function renderPlanner({ pity }, curve) {
 
   const cur = banners.find(b => !b.start || b.start <= now);
   $("bannerChip").innerHTML = cur
-    ? `⏳ ${cur.five.map(esc).join(" & ")} · <span data-t="${cur.end}">${countdown(cur.end)}</span> left`
+    ? `${cur.five.map(esc).join(" & ")} banner ends in <span data-t="${cur.end}">${countdown(cur.end)}</span>`
     : "Ask Claude to refresh the banner info";
 }
 const THEATER_SEASONS = { "2026-12": "Pyro, Hydro, Geo" };   /* elements, where known */
@@ -614,7 +678,7 @@ $("syncBtn").onclick = async () => {
     if (!token) { open(`https://github.com/${REPO}/actions/workflows/${WORKFLOW}`, "_blank", "noopener"); return; }
     localStorage.setItem(TOKEN_KEY, token);
   }
-  btn.disabled = true; btn.textContent = "⟳ Syncing…";
+  btn.disabled = true; btn.textContent = "Syncing…";
   const before = H ? H.syncedAt : "";
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
@@ -630,7 +694,7 @@ $("syncBtn").onclick = async () => {
     throw new Error("Still waiting on GitHub. Check the Actions tab.");
   } catch (err) {
     toast(err.message);
-  } finally { btn.disabled = false; btn.textContent = "⟳ Sync HoYoLAB"; }
+  } finally { btn.disabled = false; btn.textContent = "Sync HoYoLAB"; }
 };
 
 const pctBar = (label, sub, value, max, extra = "", slack = 0) => {
@@ -755,6 +819,36 @@ $("undo").onclick = () => {
   S.fates += last.spent?.fates || 0; S.primogems += last.spent?.primogems || 0;
   save(); render(); toast("Undone");
 };
+/* weapon banner logging: same fates and primogems, separate pity */
+function addWEntry(entry, pulls, msg) {
+  S.wmanual.push({ ...entry, at: new Date().toISOString(), spent: spend(pulls) });
+  save(); render(); toast(msg);
+}
+const wHardHit = n => computeW().pity + n >= W_HARD && (toast("Pull 80 is always a 5★ weapon. Record it in the 5★ form."), true);
+document.querySelectorAll("[data-wblank]").forEach(b => b.onclick = () => {
+  const n = +b.dataset.wblank;
+  if (!wHardHit(n)) addWEntry({ kind: "pulls", count: n, rarity: 3 }, n, `Logged ${n} weapon pull${n > 1 ? "s" : ""}`);
+});
+$("wGot4").onclick = () => { if (!wHardHit(1)) addWEntry({ kind: "pulls", count: 1, rarity: 4 }, 1, "Logged a 4★ on the weapon banner"); };
+$("wFiveForm").onsubmit = e => {
+  e.preventDefault();
+  const at = +$("wFivePity").value, now = computeW();
+  if (at <= now.pity) return toast(`You're already at ${now.pity}, so the 5★ must be on ${now.pity + 1} or later.`);
+  const name = $("wFiveName").value.trim(), chosen = now.fate === 1 || $("wFiveChosen").checked;
+  addWEntry({ kind: "five", pity: at, name, chosen }, at - now.pity, `${name} recorded. Weapon pity reset to 0.`);
+  const m = document.createElement("div"); m.className = "meteor"; document.body.append(m); setTimeout(() => m.remove(), 1200);
+  e.target.reset();
+};
+$("wCalForm").onsubmit = e => {
+  e.preventDefault();
+  addWEntry({ kind: "set", pity: +$("wCalPity").value, pity4: +$("wCalPity4").value, fate: $("wCalFate").checked ? 1 : 0 }, 0, "Weapon pity updated");
+};
+$("wUndo").onclick = () => {
+  const last = liveWManual().pop(); if (!last) return;
+  S.wmanual.splice(S.wmanual.lastIndexOf(last), 1);
+  S.fates += last.spent?.fates || 0; S.primogems += last.spent?.primogems || 0;
+  save(); render(); toast("Undone");
+};
 ["primos", "fates"].forEach(id => $(id).oninput = e => {
   S[id === "primos" ? "primogems" : "fates"] = Math.max(0, Math.floor(+e.target.value || 0));
   S.resourcesAt = new Date().toISOString(); save(); render();
@@ -866,29 +960,15 @@ addEventListener("resize", () => {
   resizeTimer = setTimeout(() => { if (innerWidth !== lastWidth) { lastWidth = innerWidth; render(); } }, 200);
 });
 
-/* starfield */
-const cv = $("sky"), cx = cv.getContext("2d");
-const stars = Array.from({ length: 130 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.6 + .3, p: Math.random() * 6.3 }));
-const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-function sky(t) {
-  if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
-  cx.clearRect(0, 0, cv.width, cv.height);
-  for (const s of stars) {
-    cx.globalAlpha = .35 + .55 * Math.abs(Math.sin(t / 1400 + s.p));
-    cx.fillStyle = "#fff4d6";
-    cx.beginPath(); cx.arc(s.x * cv.width, s.y * cv.height, s.r, 0, 6.3); cx.fill();
-  }
-  if (!still) requestAnimationFrame(sky);
-}
-sky(0);
-
-/* highlight the nav icon of the section in view */
+/* highlight the nav link of the section in view, and keep it visible in the scrolling bar */
 const navLinks = [...document.querySelectorAll("#sidenav a")];
 const spy = new IntersectionObserver(entries => entries.forEach(en => {
-  if (en.isIntersecting) navLinks.forEach(a => a.classList.toggle("active", a.hash === "#" + en.target.id));
+  if (!en.isIntersecting) return;
+  navLinks.forEach(a => a.classList.toggle("active", a.hash === "#" + en.target.id));
+  const on = navLinks.find(a => a.hash === "#" + en.target.id), bar = $("sidenav");
+  if (on) bar.scrollTo({ left: on.offsetLeft - bar.clientWidth / 2 + on.offsetWidth / 2, behavior: "smooth" });
 }), { rootMargin: "-45% 0px -50% 0px" });
 navLinks.forEach(a => { const sec = document.querySelector(a.hash); if (sec) spy.observe(sec); });
 
-buildDial();
 render();
 })();

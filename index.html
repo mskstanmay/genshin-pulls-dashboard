@@ -3,66 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#171a40">
+<meta name="theme-color" content="#23284a">
 <title>Wishing Astrolabe · Genshin Pity Tracker</title>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=10"><!-- bump v when style.css changes, so browsers fetch the new one -->
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=12"><!-- bump v when style.css changes, so browsers fetch the new one -->
 </head>
 <body>
-<canvas id="sky" aria-hidden="true"></canvas>
-
-<div id="treasury" class="topbar" role="region" aria-label="Your treasury">
-  <label title="Primogems"><img class="icon" src="images/items/primogem.webp" alt=""><input id="primos" type="number" min="0" step="10" inputmode="numeric" aria-label="Primogems"></label>
-  <label title="Intertwined Fates"><img class="icon" src="images/items/fate.webp" alt=""><input id="fates" type="number" min="0" step="1" inputmode="numeric" aria-label="Intertwined Fates"></label>
+<div class="bar">
+  <a class="brand" href="#pity">Wishing Astrolabe</a>
+  <nav id="sidenav" aria-label="Sections">
+    <a href="#pity">Pity</a>
+    <a href="#targetPanel">Dream pull</a>
+    <a href="#planner">Banners</a>
+    <a href="#log">Log a wish</a>
+    <a href="#history">5★ history</a>
+    <a href="#weaponPanel">Weapons</a>
+    <a href="#mine">Characters</a>
+    <a href="#world">Exploration</a>
+    <a href="#endgame">Endgame</a>
+    <a href="#guide">Pity rules</a>
+    <a href="#codexPanel">Codex</a>
+  </nav>
+  <div id="treasury" class="purse" role="region" aria-label="Your primogems and fates">
+    <label title="Primogems"><img class="icon" src="images/items/primogem.webp" alt=""><input id="primos" type="number" min="0" step="10" inputmode="numeric" aria-label="Primogems"></label>
+    <label title="Intertwined Fates"><img class="icon" src="images/items/fate.webp" alt=""><input id="fates" type="number" min="0" step="1" inputmode="numeric" aria-label="Intertwined Fates"></label>
+  </div>
 </div>
 
-<header>
-  <div class="crest">✦</div>
-  <h1>Wishing Astrolabe</h1>
-  <p>Character Event Wish · your pity carries over between limited banners</p>
-  <div class="chips"><span class="chip" id="syncChip"></span><span class="chip" id="bannerChip"></span><span class="chip" id="hoyoChip"></span><button type="button" class="chip sync" id="syncBtn" title="Pull the latest from HoYoLAB">⟳ Sync HoYoLAB</button></div>
-</header>
-
-<nav id="sidenav" aria-label="Sections">
-  <a href="#pity" title="Pity"><span>✦</span><b>Pity</b></a>
-  <a href="#targetPanel" title="Dream Pull"><span>★</span><b>Dream Pull</b></a>
-  <a href="#planner" title="Banners &amp; Savings"><span>⏳</span><b>Banners &amp; Savings</b></a>
-  <a href="#log" title="Log a Wish"><span>✚</span><b>Log a Wish</b></a>
-  <a href="#history" title="Hall of Stars"><span>✧</span><b>Hall of Stars</b></a>
-  <a href="#mine" title="My Characters"><span>♛</span><b>My Characters</b></a>
-  <a href="#world" title="Exploration"><span>◎</span><b>Exploration</b></a>
-  <a href="#endgame" title="Endgame"><span>⚔</span><b>Endgame</b></a>
-  <a href="#guide" title="How Pity Works"><span>?</span><b>How Pity Works</b></a>
-  <a href="#codexPanel" title="Codex"><span>❖</span><b>Codex</b></a>
-</nav>
-<main>
-  <!-- PITY HERO -->
-  <section class="panel hero" id="pity">
-    <div class="dial-wrap">
-      <svg id="dial" viewBox="0 0 400 400" role="img"></svg>
-      <div class="dial-center">
-        <div class="eyebrow">current pity</div>
-        <div class="big" id="pityNum">0</div>
-        <div class="of">of 90</div>
-        <div class="zone" id="zone"></div>
-      </div>
+<!-- PITY HERO: one slot per pull since your last 5★ -->
+<section class="hero" id="pity">
+  <div class="hero-in">
+    <div class="tabs" id="heroTabs" role="group" aria-label="Which banner's pity to show">
+      <button type="button" data-banner="character" aria-pressed="true">Character banner</button>
+      <button type="button" data-banner="weapon" aria-pressed="false">Weapon banner</button>
     </div>
-    <div class="hero-side">
+    <div class="hero-top">
+      <div class="count">
+        <b id="pityNum">0</b>
+        <p>pulls since your last 5★<span id="zone"></span></p>
+      </div>
       <div class="status" id="guarantee"></div>
-      <div class="tiles">
-        <div class="tile"><b id="toHard">90</b><span>pulls to guaranteed 5★</span></div>
-        <div class="tile"><b id="toSoft">73</b><span>pulls to soft pity</span></div>
-        <div class="tile"><b id="nextRate">0.6%</b><span>5★ chance on next pull</span></div>
-        <div class="tile"><b id="to4">10</b><span>pulls to guaranteed 4★+</span></div>
-      </div>
-      <p class="fine">You have <b id="invested">0</b> primogems' worth of pulls banked toward your next 5★. They stay when the banner changes.</p>
     </div>
-  </section>
+    <div class="strip" id="strip" role="img"></div>
+    <div class="scale" id="scale" aria-hidden="true"></div>
+    <p class="legend"><span><i class="k3"></i>3★</span><span><i class="k4"></i>4★</span><span id="legendUnk" hidden><i class="ku"></i>before your stored history</span><span><i class="kn"></i>next pull</span><span><i class="ks"></i>soft pity, where 5★ odds climb fast</span></p>
+    <div class="tiles">
+      <div class="tile"><b id="toHard">90</b><span>pulls to guaranteed 5★</span></div>
+      <div class="tile"><b id="toSoft">73</b><span>pulls to soft pity</span></div>
+      <div class="tile"><b id="nextRate">0.6%</b><span>5★ chance on next pull</span></div>
+      <div class="tile"><b id="to4">10</b><span>pulls to guaranteed 4★+</span></div>
+    </div>
+    <p class="fine" id="banked"></p>
+    <div class="syncs"><span id="bannerChip"></span><span id="syncChip"></span><span id="hoyoChip"></span><button type="button" class="ghost" id="syncBtn" title="Pull the latest from HoYoLAB">Sync HoYoLAB</button></div>
+  </div>
+</section>
 
+<main>
 
   <!-- TARGET -->
   <section class="panel" id="targetPanel">
-    <h2>Your Dream Pull</h2>
+    <h2>Your dream pull</h2>
     <div class="target">
       <div class="card" id="targetCard"></div>
       <div class="target-info">
@@ -82,7 +82,7 @@
 
   <!-- BANNERS & SAVINGS -->
   <section class="panel" id="planner">
-    <h2>Banners &amp; Savings</h2>
+    <h2>Banners and savings</h2>
     <div class="banners" id="bannerList"></div>
     <p class="fine">Times are shown in your own time zone. Daily and monthly resets follow the Asia server (04:00, UTC+8). Each forecast counts the primogems and fates you have now plus the income below, and assumes you don't pull until then.</p>
 
@@ -139,13 +139,13 @@
 
   <!-- LOG -->
   <section class="panel" id="log">
-    <h2>Log a Wish</h2>
-    <p class="fine">Send Claude a screenshot of your Wish History for the accurate version, or tap these for a quick update.</p>
+    <h2>Log a wish</h2>
+    <p class="fine">Character Event Wish. Send Claude a screenshot of your Wish History for the accurate version, or tap these for a quick update. Weapon pulls are logged under <a href="#weaponPanel">Weapon banner</a>.</p>
     <div class="logrow">
       <button data-blank="1">+1 pull <small>no 5★</small></button>
       <button data-blank="10">+10 pulls <small>no 5★</small></button>
       <button id="got4">+1 pull <small>it was a 4★</small></button>
-      <button id="undo" class="ghost">↶ Undo last</button>
+      <button id="undo" class="ghost">Undo last</button>
     </div>
     <form id="fiveForm" class="fiveform">
       <strong>I got a 5★!</strong>
@@ -167,7 +167,7 @@
 
   <!-- HISTORY -->
   <section class="panel" id="history">
-    <h2>Hall of Stars</h2>
+    <h2>5★ history</h2>
     <div class="tiles four">
       <div class="tile"><b id="sTotal">0</b><span>pulls tracked</span></div>
       <div class="tile"><b id="sFives">0</b><span>5★ characters</span></div>
@@ -181,9 +181,50 @@
     </details>
   </section>
 
+  <!-- WEAPON BANNER -->
+  <section class="panel" id="weaponPanel">
+    <h2>Weapon banner</h2>
+    <p class="fine">Epitomized Invocation keeps its own pity, separate from the character banner. Pick a weapon with Epitomized Path in game: when a 5★ isn't that weapon you gain a Fate Point, and the next 5★ is guaranteed to be it.</p>
+    <div class="tiles four">
+      <div class="tile"><b id="wTotal">0</b><span>pulls tracked</span></div>
+      <div class="tile"><b id="wFives">0</b><span>5★ weapons</span></div>
+      <div class="tile"><b id="wAvg">–</b><span>average pity per 5★</span></div>
+      <div class="tile"><b id="wChosen">–</b><span>5★s that were your chosen weapon</span></div>
+    </div>
+    <h3>Log weapon pulls</h3>
+    <div class="logrow">
+      <button data-wblank="1">+1 pull <small>no 5★</small></button>
+      <button data-wblank="10">+10 pulls <small>no 5★</small></button>
+      <button id="wGot4">+1 pull <small>it was a 4★</small></button>
+      <button id="wUndo" class="ghost">Undo last</button>
+    </div>
+    <form id="wFiveForm" class="fiveform">
+      <strong>I got a 5★ weapon</strong>
+      <label class="field inline">on pity <input id="wFivePity" type="number" min="1" max="80" required></label>
+      <label class="field inline">which <input id="wFiveName" type="text" maxlength="40" required list="wNames" placeholder="weapon name"></label>
+      <datalist id="wNames"></datalist>
+      <label class="check"><input type="checkbox" id="wFiveChosen" checked> it was my Epitomized Path weapon</label>
+      <button class="gold">Record 5★ weapon</button>
+    </form>
+    <details>
+      <summary>Set my weapon pity manually (match what the game shows)</summary>
+      <form id="wCalForm" class="fiveform">
+        <label class="field inline">5★ pity <input id="wCalPity" type="number" min="0" max="79" required></label>
+        <label class="field inline">4★ pity <input id="wCalPity4" type="number" min="0" max="9" value="0"></label>
+        <label class="check"><input type="checkbox" id="wCalFate"> I have a Fate Point (next 5★ is my chosen weapon)</label>
+        <button class="gold">Save</button>
+      </form>
+    </details>
+    <div id="wFiveList"></div>
+    <details>
+      <summary>Weapon wish history table</summary>
+      <div class="tablewrap"><table><thead><tr><th>When</th><th>Item</th><th>Rarity</th><th>Source</th></tr></thead><tbody id="wRows"></tbody></table></div>
+    </details>
+  </section>
+
   <!-- MY CHARACTERS -->
   <section class="panel" id="mine">
-    <h2>My Characters</h2>
+    <h2>My characters</h2>
     <div class="mine-stats">
       <div><b id="rOwned">0</b><span>owned</span></div>
       <div><b id="rFive">0</b><span>5★</span></div>
@@ -245,8 +286,8 @@
 
   <!-- PITY GUIDE -->
   <section class="panel" id="guide">
-    <h2>How Pity Works</h2>
-    <h3>5★ chance on each pull · the gold marker is your next pull</h3>
+    <h2>How pity works</h2>
+    <h3>5★ chance on each pull</h3><p class="fine">Character banner. The marked point is your next pull.</p>
     <div class="chart" id="rateChart"></div>
     <div class="rules">
       <div><b>Pulls 1–73</b><p>Flat 0.6% chance. A 5★ can drop on any pull, even your first.</p></div>
@@ -255,12 +296,14 @@
       <div><b>The 50/50</b><p>Your 5★ may be the featured character or a standard one. Lose, and the next 5★ is guaranteed featured.</p></div>
       <div><b>Capturing Radiance</b><p>Since v5.0, some would-be losses flip to wins, so the real win rate is about 55%.</p></div>
       <div><b>Carry-over</b><p>Pity and your guarantee move between Character Event banners. Weapon and Standard banners count separately.</p></div>
+      <div><b>Weapon banner</b><p>0.7% base, rising from about pull 63, guaranteed at 80. A 5★ is one of the two featured weapons 75% of the time.</p></div>
+      <div><b>Fate Points</b><p>Set a weapon with Epitomized Path. A 5★ that isn't it gives a Fate Point, which makes the next 5★ that weapon.</p></div>
     </div>
   </section>
 
   <!-- CODEX -->
   <section class="panel" id="codexPanel">
-    <h2>Character Codex</h2>
+    <h2>Character codex</h2>
     <div class="filters">
       <input id="search" type="search" placeholder="Search name…" aria-label="Search characters">
       <select id="fRegion" aria-label="Region"></select>
@@ -274,7 +317,7 @@
   <footer>
     <button id="export" class="ghost">Download backup</button>
     <label class="ghost btn">Restore backup<input id="import" type="file" accept=".json" hidden></label>
-    <p>Fan-made tracker. Not affiliated with HoYoverse. Roster as of v7.2, with announced v7.3 characters.</p>
+    <p>Fan-made tracker. Not affiliated with HoYoverse. Roster as of v7.3, plus characters announced since.</p>
   </footer>
 </main>
 <dialog id="buildDlg" aria-label="Character build"><button type="button" id="buildClose" class="ghost" aria-label="Close">×</button><div id="buildBody"></div></dialog>

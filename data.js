@@ -10,6 +10,7 @@
  * pulls    : Character Event Wish only, OLDEST FIRST.
  *            { time: "2026-12-11 18:04:09", name: "Sucrose", rarity: 4 }
  *            5-stars also need  featured: true (won) or false (lost the 50/50).
+ * weapon   : the same for the Weapon Event Wish (see the block at the end of LEDGER).
  */
 window.LEDGER = {
   syncedAt: "2026-12-20T12:19:24Z",
@@ -227,7 +228,15 @@ window.LEDGER = {
     {"time": "2026-12-21 04:41:03", "name": "Slingshot", "rarity": 3},
     {"time": "2026-12-21 05:08:40", "name": "Sharpshooter's Oath", "rarity": 3, "approx": true},
     {"time": "2026-12-21 16:02:16", "name": "Anastasya", "rarity": 5, "featured": true}
-  ]
+  ],
+  /* WEAPON EVENT WISH (Epitomized Invocation): its own pity, same rules as above but
+   * baseline.fate = Fate Points (0 or 1) and 5-stars need chosen: true (it was the Epitomized
+   * Path weapon) or false. partial: true = history before the first pull not seen yet. */
+  weapon: {
+    syncedAt: null,
+    baseline: { pity: 0, pity4: 0, fate: 0, partial: true },
+    pulls: []
+  }
 };
 
 /* ---------------------------------------------------------------------------------------------

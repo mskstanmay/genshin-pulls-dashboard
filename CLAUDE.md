@@ -1,16 +1,16 @@
 # Genshin pull tracker
 
-Static page: open `index.html`. Tracks the Character Event Wish (limited 5★) pity.
+Static page: open `index.html`. Tracks the Character Event Wish (limited 5★) pity, and the Weapon Event Wish pity separately.
 
 ## When the user sends a wish screenshot
-1. Confirm it is the **Character Event Wish** history (this covers both "Character Event Wish" and "Character Event Wish-2"). Ignore other banners.
+1. Confirm it is the **Character Event Wish** history (this covers both "Character Event Wish" and "Character Event Wish-2") or the **Weapon Event Wish** history. Ignore the Standard and Chronicled banners. Weapon rows go in `LEDGER.weapon` (its own `syncedAt`, `baseline` with `fate` = Fate Points 0/1, and `pulls`); everything below applies to it the same way, except that a weapon 5★ needs `chosen: true/false` (was it the Epitomized Path weapon? ask if unsure) instead of `featured`.
 2. Replace any rows marked `approx: true` with the real rows from the screenshot. Append the new rows to `pulls` in `data.js`, **oldest first** (the game lists newest first). Skip rows already stored. Identical timestamps are normal for 10-pulls, so compare the whole batch.
 3. Each 5★ needs `featured: true/false` (false if in `STANDARD_FIVES` in `data.js`; ask if unsure).
 4. If pages are missing between the stored pulls and the screenshot, ask for them. Don't guess.
 5. On the first sync, set `baseline` to the state before the oldest stored pull. If history doesn't reach a previous 5★, ask for older pages or the user's current pity.
 6. Set `syncedAt` to the current ISO time. This replaces anything logged by hand before it, so make sure `baseline` + `pulls` give the full current pity.
 7. If primogems/fates are visible, set `resources: { primogems, fates, at }`.
-8. Tell the user the resulting pity and guarantee status.
+8. Tell the user the resulting pity and guarantee status (for weapons: pity and whether they hold a Fate Point).
 
 ## When the user sends a character screenshot
 Add or update the character in `roster` in `data.js`: `"Name": { level, cons, at: <current ISO time> }`, using the exact name from `CHARACTERS` in `data.js`. Only record what is visible; ask for a missing level or constellation. Page edits newer than `at` win.
