@@ -1,6 +1,29 @@
-(function () {
+(async function () {
 "use strict";
 const $ = id => document.getElementById(id);
+
+/* ---------- who's looking? ----------
+ * The page is read-only until GitHub confirms a token that belongs to the repo's owner. Visitors see
+ * the published data: data.js, plus `shared` in hoyolab.js (what the owner's Sync button last sent).
+ * Open the page with ?owner to get the Unlock button. */
+const REPO = "mskstanmay/genshin-pulls-dashboard", WORKFLOW = "sync.yml", TOKEN_KEY = "astrolabe-gh-token", OWNER_KEY = "astrolabe-owner";
+const github = (path, token, options = {}) => fetch(`https://api.github.com${path}`, {
+  cache: "no-store", ...options, headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } });
+async function checkToken(token) {                       /* "ok", "bad" or "offline" */
+  try {
+    const r = await github("/user", token, { signal: AbortSignal.timeout(8000) });
+    if (r.status === 401) return "bad";
+    if (!r.ok) return "offline";
+    return (await r.json()).login.toLowerCase() === REPO.split("/")[0].toLowerCase() ? "ok" : "bad";
+  } catch { return "offline"; }
+}
+const savedToken = localStorage.getItem(TOKEN_KEY);
+const tokenState = savedToken ? await checkToken(savedToken) : "none";
+const LOCKED = tokenState !== "ok";
+if (tokenState === "bad") localStorage.removeItem(TOKEN_KEY);
+if (tokenState === "ok" || new URLSearchParams(location.search).has("owner")) localStorage.setItem(OWNER_KEY, "1");
+document.body.classList.toggle("locked", LOCKED);
+
 const KEY = "wishing-astrolabe-v1";
 const COST = 160, HARD = 90, SOFT = 74, WIN = 0.55;
 const L = window.LEDGER;
@@ -22,19 +45,24 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 /* ---------- saved state ---------- */
 const INCOME = { commissions: 60, self: 0, welkin: false, abyss: { 9: 9, 10: 9, 11: 0, 12: 0 }, theater: { mode: "Easy", acts: 3, arcana: 0 }, shop: 5 };
 const defaults = { manual: [], wmanual: [], banner: "character", primogems: 0, fates: 0, resourcesAt: null, target: "", owned: {}, income: INCOME, claimed: {}, plan: {}, extras: [], affix: {} };
-let S = { ...defaults };
-try { S = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { console.warn("Saved data unreadable", e); }
+/* the owner's own saved data; visitors (and the owner on a new device) start from what was published */
+const shared = window.HOYOLAB?.shared || null;
+let stored = null;
+if (!LOCKED) try { stored = JSON.parse(localStorage.getItem(KEY)); } catch (e) { console.warn("Saved data unreadable", e); }
+let S = { ...defaults, ...(stored || shared) };
 S.income = { ...INCOME, ...S.income };
 /* older saves stored Abyss/Theater as plain numbers and ticked cycles in `claimed` */
 if (typeof S.income.abyss !== "object") S.income.abyss = { ...INCOME.abyss };
 if (typeof S.income.theater !== "object") S.income.theater = { ...INCOME.theater };
 delete S.income.other;
 for (const k of Object.keys(S.claimed)) if (/^(abyss|theater):/.test(k)) { S.plan[k] = "done"; delete S.claimed[k]; }
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const save = () => { if (!LOCKED) localStorage.setItem(KEY, JSON.stringify(S)); };
 
-/* a newer screenshot balance overrides what was typed earlier */
-if (L.resources && (!S.resourcesAt || Date.parse(L.resources.at) > Date.parse(S.resourcesAt))) {
-  S.primogems = L.resources.primogems; S.fates = L.resources.fates; S.resourcesAt = L.resources.at; save();
+/* a newer balance (from a screenshot, or published from another device) overrides what was typed earlier */
+for (const r of [L.resources, shared && { ...shared, at: shared.resourcesAt }]) {
+  if (r?.at && (!S.resourcesAt || Date.parse(r.at) > Date.parse(S.resourcesAt))) {
+    S.primogems = r.primogems; S.fates = r.fates; S.resourcesAt = r.at; save();
+  }
 }
 
 /* ---------- pity maths ---------- */
@@ -281,7 +309,7 @@ function renderWeapon(w) {
   $("wChosen").textContent = w.fives.length ? `${w.fives.filter(f => f.chosen).length}/${w.fives.length}` : "–";
   $("wFiveList").innerHTML = w.fives.length
     ? [...w.fives].reverse().map(f => `<div class="five"><b>${esc(f.name)}</b><div class="track"><i style="width:${f.atPity / W_HARD * 100}%"></i></div><span>pity ${f.atPity}, ${f.chosen ? (f.hadFate ? "Fate Point" : "chosen weapon") : "not the chosen one"}</span></div>`).join("")
-    : `<p class="empty">No 5★ weapon recorded yet. Log pulls above, or send Claude a Weapon Event Wish screenshot.</p>`;
+    : `<p class="empty">No 5★ weapon recorded yet.${LOCKED ? "" : " Log pulls above, or send Claude a Weapon Event Wish screenshot."}</p>`;
   $("wRows").innerHTML = w.history.length
     ? [...w.history].reverse().map(p => `<tr class="r${p.rarity}"><td>${esc(p.source === "manual" ? new Date(p.time).toLocaleString() : p.time || "")}</td><td>${esc(p.name || (p.rarity === 3 ? "3★ item" : p.rarity + "★"))}</td><td>${"★".repeat(p.rarity)}</td><td>${p.source}</td></tr>`).join("")
     : `<tr><td colspan="4">Nothing logged yet.</td></tr>`;
@@ -301,7 +329,7 @@ function render() {
   renderHero(S.banner === "weapon"
     ? { ...w, hard: W_HARD, soft: W_SOFT, rate: wRate, sure: w.fate === 1,
         status: w.fate ? "<b>Your next 5★ is your chosen weapon</b>You have a Fate Point, so the next 5★ is the weapon you set with Epitomized Path."
-          : w.partial && !w.history.length ? "<b>Weapon pity not set yet</b>Send Claude a Weapon Event Wish screenshot, or set it under <a href=\"#weaponPanel\">Weapon banner</a>."
+          : w.partial && !w.history.length ? LOCKED ? "<b>Weapon pity not set yet</b>No weapon pulls have been recorded." : "<b>Weapon pity not set yet</b>Send Claude a Weapon Event Wish screenshot, or set it under <a href=\"#weaponPanel\">Weapon banner</a>."
           : w.partial ? "<b>Older weapon history needed</b>Your weapon pity is at least this high. Whether you hold a Fate Point depends on your last 5★ weapon."
           : `<b>No Fate Point yet</b>The next 5★ is one of the two featured weapons 75% of the time, so your chosen one about 37.5%. Miss it and the one after is guaranteed: at most ${W_HARD - w.pity + W_HARD} pulls.` }
     : { ...st, partial, hard: HARD, soft: SOFT, rate, sure: guaranteed,
@@ -311,8 +339,9 @@ function render() {
   renderWeapon(w);
 
   /* treasury */
-  if (document.activeElement !== $("primos")) $("primos").value = S.primogems;
-  if (document.activeElement !== $("fates")) $("fates").value = S.fates;
+  const unknown = LOCKED && !S.resourcesAt;               /* nothing published yet: show a dash, not 0 */
+  if (document.activeElement !== $("primos")) $("primos").value = unknown ? "" : S.primogems;
+  if (document.activeElement !== $("fates")) $("fates").value = unknown ? "" : S.fates;
   const wishes = S.fates + Math.floor(S.primogems / COST);
 
   /* target */
@@ -393,7 +422,7 @@ function render() {
     : `<tr><td colspan="4">Nothing logged yet.</td></tr>`;
 
   renderPlanner(st, curve);
-  $("incomeHint").innerHTML = `“Saved up by” uses your income of about <b>${fmt(avgDaily())}</b> primogems a day. <a href="#planner">Change it</a>`;
+  $("incomeHint").innerHTML = `“Saved up by” uses your income of about <b>${fmt(avgDaily())}</b> primogems a day.${LOCKED ? "" : ` <a href="#planner">Change it</a>`}`;
 
   $("syncChip").textContent = L.syncedAt ? `Wish screenshots synced ${new Date(L.syncedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "No wish screenshots synced yet";
   $("undo").disabled = !liveManual().length;
@@ -401,6 +430,7 @@ function render() {
   renderWorld();
   renderEndgame();
   renderCodex();
+  if (LOCKED) document.querySelectorAll("#primos, #fates, #targetSel, #planner :is(input, select, button)").forEach(el => { el.disabled = true; });
 }
 
 /* ---------- banners & savings ---------- */
@@ -452,14 +482,14 @@ function renderPlanner({ pity }, curve) {
         const w = wishesAt(b.end);
         return `<tr><td><b>${esc(b.five.join(" & "))}</b><small>${dateText(b.end)}</small></td><td class="gain">+${w - without[i]}</td><td>${w}</td><td class="pc">${pct(curve[Math.min(w, curve.length - 1)])}</td></tr>`;
       }).join("") + `</tbody></table></div>`;
-  } else $("selfEffect").innerHTML = `<p class="fine">Type an amount to see how many extra wishes it gives you by each banner's end.</p>`;
+  } else $("selfEffect").innerHTML = LOCKED ? "" : `<p class="fine">Type an amount to see how many extra wishes it gives you by each banner's end.</p>`;
   $("abyssAmt").textContent = `${fmt(abyssValue())} a cycle`;
   $("theaterAmt").textContent = `${fmt(theaterValue())} a month`;
   $("shopAmt").textContent = `${shop} fate${shop === 1 ? "" : "s"} a month`;
   /* list cycles up to the end of the last banner we know about */
   const horizon = banners.length ? banners[banners.length - 1].end : now + 31 * DAY;
   for (const kind of Object.keys(MONTHLY)) $(kind + "Cycles").innerHTML = cycles(kind, horizon).map(cycleRow).join("");
-  $("welkinNote").textContent = inc.welkin ? "counted in your income" : "not counted. Tick it if you buy it";
+  $("welkinNote").textContent = inc.welkin ? "counted in your income" : LOCKED ? "not counted" : "not counted. Tick it if you buy it";
 
   const cur = banners.find(b => !b.start || b.start <= now);
   $("bannerChip").innerHTML = cur
@@ -588,6 +618,7 @@ function marked(name) {
   return new Set(["CRIT Rate", "CRIT DMG", ...(sands ? [affixKey(sands.main.name, sands.main.value)] : [])]);
 }
 function toggleAffix(name, key) {
+  if (LOCKED) return;
   const set = marked(name);
   set.has(key) ? set.delete(key) : set.add(key);
   S.affix = { ...(S.affix || {}), [name]: [...set] }; save(); showBuild(name);
@@ -633,7 +664,7 @@ function showBuild(name) {
     <div class="bd-card bd-arts"><h4>Artifacts</h4>
       ${c.artifacts.length ? `<div class="affixes"><span>Main Affixes:</span>${[...new Set(mainAffixes)].map(chip).join("")}</div>
       <div class="affixes"><span>Minor Affixes:</span>${minorAffixes.map(chip).join("")}</div>
-      <p class="fine">Tap a stat to mark it. Marked stats are highlighted in gold, the same as HoYoLAB's Mark Affix.</p>
+      <p class="fine owner-only">Tap a stat to mark it. Marked stats are highlighted in gold, the same as HoYoLAB's Mark Affix.</p>
       <div class="arts">${c.artifacts.map(a => {
         const mainKey = affixKey(a.main.name, a.main.value);
         return `<div class="art r${a.rarity}">
@@ -664,31 +695,38 @@ document.addEventListener("keydown", e => {
 $("buildClose").onclick = () => $("buildDlg").close();
 $("buildDlg").onclick = e => { if (e.target === $("buildDlg")) $("buildDlg").close(); };
 
-/* ---------- sync button: runs the GitHub Action, then reloads once the new data is live ---------- */
-const REPO = "mskstanmay/genshin-pulls-dashboard", WORKFLOW = "sync.yml", TOKEN_KEY = "astrolabe-gh-token";
+/* ---------- sync button: publishes what visitors see and runs the GitHub Action, then reloads once
+ * the new data is live. While the page is locked, the same button asks for the token instead. ---------- */
+const publicState = () => ({
+  primogems: S.primogems, fates: S.fates, resourcesAt: S.resourcesAt, manual: liveManual(), wmanual: liveWManual(),
+  target: S.target, income: S.income, plan: S.plan, claimed: S.claimed,
+  extras: S.extras.map(({ note, ...e }) => e),            /* notes stay private */
+});
+async function unlock() {
+  const token = (prompt("Paste your GitHub token to unlock editing (fine-grained, only this repository, permission “Actions: Read and write”). It's checked with GitHub and saved only in this browser.") || "").trim();
+  if (!token) return;
+  const state = await checkToken(token);
+  if (state === "bad") return toast("That token isn't valid for this page's owner.");
+  if (state === "offline") return toast("Couldn't reach GitHub to check the token. Try again.");
+  localStorage.setItem(TOKEN_KEY, token); location.reload();
+}
+$("lockBtn").onclick = () => { localStorage.removeItem(TOKEN_KEY); location.reload(); };
+$("syncBtn").hidden = LOCKED && !savedToken && !localStorage.getItem(OWNER_KEY);
+if (LOCKED) { $("syncBtn").textContent = "Unlock editing"; $("syncBtn").title = "Needs the owner's GitHub token"; }
 const latestSync = async () => {
   const text = await (await fetch(`hoyolab.js?t=${Date.now()}`, { cache: "no-store" })).text();
   return (text.match(/"syncedAt":"([^"]+)"/) || [])[1];
 };
-/* only the owner sees the button: open the page once with ?owner on each device. Hiding it is just
-   tidiness; what stops other people is that GitHub needs a token with write access to this repo. */
-const OWNER_KEY = "astrolabe-owner";
-if (new URLSearchParams(location.search).has("owner")) localStorage.setItem(OWNER_KEY, "1");
-$("syncBtn").hidden = !(localStorage.getItem(OWNER_KEY) || localStorage.getItem(TOKEN_KEY));
 $("syncBtn").onclick = async () => {
+  if (LOCKED) return unlock();
   const btn = $("syncBtn");
-  let token = localStorage.getItem(TOKEN_KEY);
-  if (!token) {
-    token = (prompt("One-tap sync needs a GitHub token (fine-grained, only this repository, permission “Actions: Read and write”). It's saved only in this browser.\n\nPaste it here, or press Cancel to open GitHub and press “Run workflow” there yourself.") || "").trim();
-    if (!token) { open(`https://github.com/${REPO}/actions/workflows/${WORKFLOW}`, "_blank", "noopener"); return; }
-    localStorage.setItem(TOKEN_KEY, token);
-  }
   btn.disabled = true; btn.textContent = "Syncing…";
   const before = H ? H.syncedAt : "";
   try {
-    const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
-      method: "POST", headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }, body: JSON.stringify({ ref: "main" }) });
-    if (r.status === 401 || r.status === 403 || r.status === 404) { localStorage.removeItem(TOKEN_KEY); throw new Error("GitHub refused the token. Tap Sync to paste a new one."); }
+    const r = await github(`/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, savedToken, {
+      method: "POST", body: JSON.stringify({ ref: "main", inputs: { state: JSON.stringify(publicState()) } }) });
+    if (r.status === 401) throw new Error("GitHub refused the token. Lock editing at the bottom of the page, then unlock with a new one.");
+    if (r.status === 403 || r.status === 404) throw new Error("This token can't start the sync. It needs “Actions: Read and write” on this repository.");
     if (!r.ok) throw new Error(`GitHub said ${r.status}`);
     toast("Sync started. This page will refresh in about 2 minutes.");
     for (let n = 0; n < 40; n++) {                      /* up to ~7 minutes */
@@ -924,6 +962,7 @@ $("targetSel").onchange = e => { S.target = e.target.value; save(); render(); };
 $("codex").onclick = e => {
   const b = e.target.closest(".char"); if (!b) return;
   const c = byName[b.dataset.name];
+  if (LOCKED) return;
   if (!targets.has(c.name)) return toast(`${c.name} isn't on a current or upcoming banner.`);
   S.target = c.name; save(); render(); toast(`Now aiming for ${c.name} ✨`);
   $("targetPanel").scrollIntoView();
@@ -976,4 +1015,6 @@ const spy = new IntersectionObserver(entries => entries.forEach(en => {
 navLinks.forEach(a => { const sec = document.querySelector(a.hash); if (sec) spy.observe(sec); });
 
 render();
+if (tokenState === "bad") toast("Your GitHub token has expired or was revoked. Unlock with a new one.");
+if (tokenState === "offline") toast("Couldn't reach GitHub to check your token, so editing is locked. Reload to try again.");
 })();

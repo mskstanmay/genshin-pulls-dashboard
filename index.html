@@ -6,16 +6,16 @@
 <meta name="theme-color" content="#23284a">
 <title>Wishing Astrolabe · Genshin Pity Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=13"><!-- bump v when style.css changes, so browsers fetch the new one -->
+<link rel="stylesheet" href="style.css?v=14"><!-- bump v when style.css changes, so browsers fetch the new one -->
 </head>
-<body>
+<body class="locked"><!-- read-only until app.js has checked the owner's token -->
 <div class="bar">
   <a class="brand" href="#pity">Wishing Astrolabe</a>
   <nav id="sidenav" aria-label="Sections">
     <a href="#pity">Pity</a>
     <a href="#targetPanel">Dream pull</a>
     <a href="#planner">Banners</a>
-    <a href="#log">Log a wish</a>
+    <a href="#log" class="owner-only">Log a wish</a>
     <a href="#history">5★ history</a>
     <a href="#weaponPanel">Weapons</a>
     <a href="#mine">Characters</a>
@@ -25,8 +25,8 @@
     <a href="#codexPanel">Codex</a>
   </nav>
   <div id="treasury" class="purse" role="region" aria-label="Your primogems and fates">
-    <label title="Primogems"><img class="icon" src="images/items/primogem.webp" alt=""><input id="primos" type="number" min="0" step="10" inputmode="numeric" aria-label="Primogems"></label>
-    <label title="Intertwined Fates"><img class="icon" src="images/items/fate.webp" alt=""><input id="fates" type="number" min="0" step="1" inputmode="numeric" aria-label="Intertwined Fates"></label>
+    <label title="Primogems"><img class="icon" src="images/items/primogem.webp" alt=""><input id="primos" placeholder="–" type="number" min="0" step="10" inputmode="numeric" aria-label="Primogems"></label>
+    <label title="Intertwined Fates"><img class="icon" src="images/items/fate.webp" alt=""><input id="fates" placeholder="–" type="number" min="0" step="1" inputmode="numeric" aria-label="Intertwined Fates"></label>
   </div>
 </div>
 
@@ -121,13 +121,13 @@
     </div>
 
     <h3>Earned by yourself</h3>
-    <p class="fine">Chests, quests, events, codes, maintenance gifts. Set a daily average, add one-off amounts on specific days, or both. The forecasts count all of it.</p>
+    <p class="fine owner-only">Chests, quests, events, codes, maintenance gifts. Set a daily average, add one-off amounts on specific days, or both. The forecasts count all of it.</p>
     <div class="self-daily">
       <label class="field inline">On average I earn <input id="incSelf" type="number" min="0" step="10" inputmode="numeric"> primogems a day myself</label>
       <div class="self-effect" id="selfEffect"></div>
     </div>
-    <p class="fine">One-off amounts: remove each one once it's in your primogem total. Past days clear themselves.</p>
-    <form id="extraForm" class="fiveform extra-form">
+    <p class="fine owner-only">One-off amounts: remove each one once it's in your primogem total. Past days clear themselves.</p>
+    <form id="extraForm" class="fiveform extra-form owner-only">
       <label class="field inline">day <input id="extraDay" type="date" required></label>
       <label class="field inline">primogems <input id="extraAmt" type="number" min="1" step="1" inputmode="numeric" required></label>
       <input id="extraNote" type="text" maxlength="40" placeholder="what for (optional)" aria-label="What for">
@@ -138,7 +138,7 @@
   </section>
 
   <!-- LOG -->
-  <section class="panel" id="log">
+  <section class="panel owner-only" id="log">
     <h2>Log a wish</h2>
     <p class="fine">Character Event Wish. Send Claude a screenshot of your Wish History for the accurate version, or tap these for a quick update. Weapon pulls are logged under <a href="#weaponPanel">Weapon banner</a>.</p>
     <div class="logrow">
@@ -191,6 +191,7 @@
       <div class="tile"><b id="wAvg">–</b><span>average pity per 5★</span></div>
       <div class="tile"><b id="wChosen">–</b><span>5★s that were your chosen weapon</span></div>
     </div>
+    <div class="owner-only">
     <h3>Log weapon pulls</h3>
     <div class="logrow">
       <button data-wblank="1">+1 pull <small>no 5★</small></button>
@@ -215,6 +216,7 @@
         <button class="gold">Save</button>
       </form>
     </details>
+    </div>
     <div id="wFiveList"></div>
     <details>
       <summary>Weapon wish history table</summary>
@@ -243,7 +245,7 @@
     </div>
     <p class="fine" id="rosterCount"></p>
     <div class="roster" id="roster"></div>
-    <details class="manual" id="manualEdit">
+    <details class="manual owner-only" id="manualEdit">
       <summary>Add or edit a character by hand</summary>
       <p class="fine">Only needed for characters HoYoLAB hasn't synced yet. A newer sync replaces these edits.</p>
       <form id="ownForm" class="fiveform">
@@ -315,8 +317,9 @@
   </section>
 
   <footer>
-    <button id="export" class="ghost">Download backup</button>
-    <label class="ghost btn">Restore backup<input id="import" type="file" accept=".json" hidden></label>
+    <button id="export" class="ghost owner-only">Download backup</button>
+    <label class="ghost btn owner-only">Restore backup<input id="import" type="file" accept=".json" hidden></label>
+    <button id="lockBtn" class="ghost owner-only">Lock editing on this browser</button>
     <p>Fan-made tracker. Not affiliated with HoYoverse. Roster as of v7.3, plus characters announced since.</p>
   </footer>
 </main>

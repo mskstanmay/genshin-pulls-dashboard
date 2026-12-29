@@ -49,6 +49,22 @@ def read_env():
     return env
 
 
+# what the page's Sync button may publish for visitors (publicState in app.js)
+SHARED = ("primogems", "fates", "resourcesAt", "manual", "wmanual", "target", "income", "plan", "claimed", "extras")
+
+
+def shared_state():
+    """The state sent by the Sync button, or the one already published if this run didn't get any."""
+    raw = os.environ.get("PAGE_STATE", "").strip()
+    if raw:
+        state = json.loads(raw)
+        return {k: state[k] for k in SHARED if k in state}
+    if not OUT.exists():
+        return None
+    found = re.search(r"window\.HOYOLAB = (\{.*\});", OUT.read_text(encoding="utf-8"), re.S)
+    return json.loads(found[1]).get("shared") if found else None
+
+
 def iso(dt):
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if dt else None
 
@@ -170,6 +186,10 @@ async def main():
         except Exception as e:                           # one locked mode shouldn't stop the sync
             print(f"  {name}: skipped ({type(e).__name__}: {e})")
             out[name] = None
+
+    shared = shared_state()
+    if shared is not None:
+        out["shared"] = shared
 
     OUT.write_text("/* Written by sync_hoyolab.py from HoYoLAB's Battle Chronicle. Don't edit by hand. */\n"
                    "window.HOYOLAB = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n",

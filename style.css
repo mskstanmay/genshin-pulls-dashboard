@@ -52,6 +52,13 @@ b, strong { font-weight: 700; }
 .purse input::-webkit-outer-spin-button, .purse input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .purse input:focus { border-bottom-color: var(--text); outline: none; }
 
+/* ---------- visitors: read-only until the owner unlocks ---------- */
+.locked .owner-only, .locked #extraList button { display: none !important; }
+.locked .purse label { cursor: default; }
+.locked .purse input { border-bottom-color: transparent; }
+.locked :is(.purse, #planner, #targetPanel) :disabled { opacity: 1; cursor: default; }
+.locked :is(.purse, #planner, #targetPanel) :is(input, select):disabled { color: var(--text); }
+
 /* ---------- hero: the dusk band and its pity strip ---------- */
 .hero { background: linear-gradient(180deg, #262b50, #1d2142); scroll-margin-top: 50px; }
 .hero-in { max-width: 1080px; margin: 0 auto; padding: 28px 24px 30px; }
