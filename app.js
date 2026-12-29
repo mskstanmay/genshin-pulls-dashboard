@@ -670,6 +670,11 @@ const latestSync = async () => {
   const text = await (await fetch(`hoyolab.js?t=${Date.now()}`, { cache: "no-store" })).text();
   return (text.match(/"syncedAt":"([^"]+)"/) || [])[1];
 };
+/* only the owner sees the button: open the page once with ?owner on each device. Hiding it is just
+   tidiness; what stops other people is that GitHub needs a token with write access to this repo. */
+const OWNER_KEY = "astrolabe-owner";
+if (new URLSearchParams(location.search).has("owner")) localStorage.setItem(OWNER_KEY, "1");
+$("syncBtn").hidden = !(localStorage.getItem(OWNER_KEY) || localStorage.getItem(TOKEN_KEY));
 $("syncBtn").onclick = async () => {
   const btn = $("syncBtn");
   let token = localStorage.getItem(TOKEN_KEY);

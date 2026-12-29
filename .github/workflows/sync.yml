@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   sync:
+    # manual runs: repo owner only (the daily schedule always runs)
+    if: github.event_name != 'workflow_dispatch' || github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

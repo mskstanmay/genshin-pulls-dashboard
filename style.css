@@ -99,6 +99,7 @@ b, strong { font-weight: 700; }
 .syncs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--rule-2); font-size: 14px; color: var(--text-2); }
 .syncs span:empty { display: none; }
 .syncs button { margin-left: auto; padding: 6px 16px; font-size: 14px; }
+.syncs button[hidden] { display: none; }
 
 /* ---------- page sections ---------- */
 main { max-width: 1080px; margin: 0 auto; padding: 0 24px 64px; }
